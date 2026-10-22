@@ -1,0 +1,6 @@
+{
+  "name": "Revora",
+  "description": "Free Fire tournament hosting platform with real-time squad management, match schedules, rooms, and competitive esports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

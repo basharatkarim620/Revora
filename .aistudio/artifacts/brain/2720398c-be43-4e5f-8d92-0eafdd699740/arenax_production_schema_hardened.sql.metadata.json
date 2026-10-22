@@ -1,0 +1,5 @@
+{
+  "summary": "Updated ArenaX production database schema and security migration so public.tournaments defaults to REGISTRATION_OPEN and deduct_tournament_entry_fee accepts UPCOMING/REGISTRATION_OPEN tournaments while auto-promoting UPCOMING to REGISTRATION_OPEN.",
+  "updatedAt": "2026-10-19T11:21:36.322657948Z",
+  "userFacing": true
+}

@@ -1,0 +1,512 @@
+# REVORA — MASTER IMPLEMENTATION PROMPT
+## Complete App Improvement, UI Redesign, Supabase Reliability, Chat, Registration & Admin Operations
+
+You are working on my existing **Revora Android application**. Your task is to implement the following requirements in the existing project carefully and professionally.
+
+This is an existing native Android application built using **Kotlin, Jetpack Compose, Material 3, Room, and Supabase**. Do not recreate the app from scratch or replace the existing architecture unnecessarily.
+
+The objective is to make Revora a polished, reliable, production-oriented Free Fire esports tournament platform.
+
+---
+
+# 1. CRITICAL RULES
+
+Before editing any code:
+
+1. Inspect the current project structure, existing implementation, database entities, DAO, repositories, ViewModels, navigation, Supabase integration, and tests.
+2. Review the completed Phase 1 fixes, especially:
+   - `SupabaseDataSource.kt`
+   - `ArenaXDao.kt`
+   - `ArenaXRepository.kt`
+   - `ArenaXViewModel.kt`
+   - `ArenaXPhase1RegressionTest.kt`
+3. Reuse existing working functionality and follow the current architecture.
+4. Create or confirm a recoverable backup before making extensive changes.
+5. Do not reset the production database, delete user data, or modify unrelated records.
+6. Do not execute or deploy SQL migrations, alter production tables, or change live RLS policies without my explicit approval.
+7. If a feature requires a database change, first identify the exact required change and provide a separate SQL migration file for review. Do not apply it automatically.
+8. Never embed a Supabase service-role key, database password, private signing key, or other privileged secret in the APK.
+9. Never bypass server-side authorization with client-side checks alone.
+10. Do not add fake tournaments, users, messages, deposits, withdrawals, online users, banners, or sample production content.
+11. Do not silently convert network errors into empty lists or success responses.
+12. Do not remove existing functionality simply because its implementation is difficult.
+13. Keep code changes focused, testable, and compatible with the project's existing Supabase Kotlin SDK.
+14. Do not claim a build, test, security check, or live backend operation succeeded unless it was actually performed.
+
+If the full task is too large for one safe implementation pass, divide it into phases and complete them in order. Preserve working changes between phases. Do not stop after producing a plan: implement the safe changes that can be completed, test them, and clearly identify any blocked work.
+
+# 2. UI THEME AND DESIGN SYSTEM
+
+Implement a polished, consistent design system across the entire app.
+
+## Light theme colors
+
+Use these exact colors:
+
+- Background: `#FFFFFF`
+- Cards and surfaces: `#FAFAFA`
+- Dividers and borders: `#DBDBDB`
+- Primary text: `#262626`
+- Secondary text: `#737373`
+- Primary buttons and actions: `#0095F6`
+
+Use readable typography, consistent spacing, proper touch targets, accessible contrast, clean cards, and responsive layouts.
+
+## Theme selection
+
+Add a theme setting with three options:
+
+- Light
+- Dark
+- System default
+
+Requirements:
+
+- Apply the selected theme consistently across all screens, dialogs, navigation bars, cards, input fields, menus, and buttons.
+- Persist the preference across app restarts.
+- Respect system appearance when System default is selected.
+- Avoid hardcoded colors scattered throughout composables.
+- Use centralized Material 3 color schemes and reusable theme components.
+- Preserve the app's existing identity while improving its visual quality.
+- Ensure the UI works on small phones and larger screens without clipping or overlapping.
+
+# 3. HOME SCREEN REDESIGN
+
+Redesign the home screen to be clean, useful, and focused on discovering tournaments.
+
+## Header and wallet
+
+- Remove the PLAYER, ORGANIZER, or ADMIN role badge/icon from the top header.
+- Do not remove actual role permissions or backend authorization.
+- Show the wallet balance near the notification icon.
+- Make the wallet balance clickable and navigate to the Wallet screen.
+- Display the actual balance from the authoritative application data.
+- Remove the large Coin Balance card and its Add Coins/Open Wallet section from the home screen.
+- Do not remove the Wallet feature itself.
+
+## Banner carousel
+
+- Make the home banner carousel larger and visually prominent.
+- Use a consistent 16:9 image ratio.
+- Display only real, published banners loaded from Supabase.
+- Do not show placeholder advertising text, hardcoded promotional images, or fake banner content.
+- Support swipe navigation and optional automatic paging.
+- Pause or avoid disruptive automatic movement while the user interacts with the carousel.
+- Tapping a banner must open its configured destination.
+
+Support safely validated destination types such as:
+
+- Tournament detail
+- Wallet
+- WhatsApp
+- Instagram
+- Approved HTTPS external URL
+- Supported internal application destination
+
+Do not hardcode a particular campaign URL into the app. Load the destination from the banner's backend configuration. Validate external URLs and allow only appropriate schemes and destinations.
+
+## Home content
+
+- Remove the Active Squad Roster section.
+- Keep useful tournament discovery, wallet access, notifications, and support entry points.
+- Ensure that tournament cards display real backend information.
+- Add proper loading, empty, and error states.
+- Do not present stale cached data as newly synchronized server data.
+
+# 4. SUPABASE STORAGE AND ADMIN-PUBLISHED BANNERS
+
+Fix the entire banner publication flow.
+
+Requirements:
+
+1. Admins and authorized organizers must be able to upload banner images.
+2. Store image files in Supabase Storage.
+3. Store banner metadata in the existing appropriate database table, including publication status, image path or URL, destination type, destination value, and any existing ordering or scheduling fields supported by the schema.
+4. Follow the existing schema. Do not invent table or column names without inspecting the actual project.
+5. Use appropriate Storage policies and database RLS. Only authorized roles may upload, edit, publish, or delete banners.
+6. Users must only see banners that are actually published and available to them.
+7. Use correct public URLs or short-lived signed URLs, depending on the bucket's intended access model.
+8. Ensure image updates and deletions are reflected correctly in the application.
+9. Handle failed uploads, failed metadata writes, retries, loading indicators, and duplicate submissions.
+10. Avoid orphaned Storage objects or database records wherever practical.
+11. Reconcile banner records with Room only after a successful authoritative fetch.
+12. An empty successful response must remove stale published banners; a failed request must preserve the cache and show an appropriate error.
+13. Do not claim a banner is published until the required backend operations succeed.
+
+If the current database schema or Storage policies cannot support the feature, document the exact missing requirement and provide a migration or policy proposal for my review. Do not deploy it.
+
+# 5. TOURNAMENT DISCOVERY AND STATUS FILTERING
+
+Fix the tournament browse experience.
+
+- Active tournament lists must not contain tournaments that are cancelled, completed, finished, or otherwise settled.
+- Keep historical tournament records available in an appropriate history or results section.
+- Hiding a tournament from the active list must never erase its historical record.
+- Apply the correct business rules for tournament and match statuses based on the existing schema.
+- Implement working search and mode/status filters.
+- Make the search and filter controls scroll naturally with the screen instead of remaining unnecessarily sticky or fixed.
+- Ensure loading, empty, offline, and error states are correct.
+- Make sure deleted or unpublished tournaments do not reappear from stale Room data.
+
+Treat Supabase as the authoritative source for remote tournament state.
+
+# 6. REGISTRATION — SOLO, DUO, AND SQUAD
+
+Implement proper registration forms for all three tournament modes.
+
+Inspect the current registration and team schema before editing.
+
+## Solo
+
+Collect:
+
+- Player's in-game name
+- Free Fire UID
+
+Associate the registration with the authenticated Revora user.
+
+## Duo
+
+Collect:
+
+- Duo/team name
+- Player 1 in-game name
+- Player 1 Free Fire UID
+- Player 2 in-game name
+- Player 2 Free Fire UID
+
+Identify the captain or registering account according to the existing business rules.
+
+## Squad
+
+Collect:
+
+- Team name
+- Four participants' in-game names
+- Four participants' Free Fire UIDs
+- Captain identification according to the existing rules
+
+Do not silently allow inconsistent participant counts.
+
+## Validation and submission
+
+- Validate required fields, UID format, length, whitespace, and duplicate participants where applicable.
+- Show clear field-level validation messages.
+- Prevent duplicate registration submissions.
+- Prevent duplicate payment or tournament-entry deductions.
+- Ensure the server enforces important registration and payment constraints.
+- Save participant details using the existing schema where possible.
+- Do not require every teammate to have a Revora account unless the established business rules explicitly require it.
+- Keep participant identity separate from the authenticated Revora account where necessary.
+- Do not create fake player accounts for teammates.
+- Handle loading, success, rejection, retry, and network failure states correctly.
+
+## Admin registration management
+
+Authorized admins and organizers should be able to view the registration information needed for their tournaments:
+
+- Tournament and mode
+- Team or duo name
+- Every participant's in-game name
+- Every participant's Free Fire UID
+- Captain or registering user
+- Registration and payment status
+- Relevant registration timestamps
+
+Enforce access permissions on the backend. Do not expose unnecessary personal information to unrelated users.
+
+If the existing schema cannot represent multiple participant UIDs safely, propose the smallest compatible schema migration and wait for approval before applying it.
+
+# 7. CHAT SECTION REDESIGN
+
+Remove the old Squad tab/section from the Chat interface and remove Active Squad Roster.
+
+Replace the Chat interface with exactly two primary sections:
+
+1. Team Chat
+2. Support Desk
+
+Do not keep a separate old Squad chat tab.
+
+## Team Chat — global community chat
+
+Team Chat is a shared community chat for authenticated Revora users. It is not restricted to a user's squad.
+
+Requirements:
+
+- All authorized authenticated users can read community messages.
+- Authenticated users can send messages according to the backend's rules.
+- Messages are visible across different users' devices.
+- Use Supabase Realtime if the existing setup supports it reliably; otherwise use a safe, documented refresh mechanism.
+- Display actual messages from Supabase.
+- Add pagination or bounded history loading.
+- Validate message length and content.
+- Prevent empty messages, duplicate rapid submissions, and basic spam or flooding.
+- Show timestamps and clear sender identification.
+- Handle message loading, connection loss, retry, and empty states.
+- Do not fabricate online users, typing indicators, message counts, or messages.
+- Do not display a user as online unless presence is implemented using real, reliable presence data.
+- Preserve any existing moderation capabilities.
+
+The purpose is to let Free Fire players communicate, build a community, and find teammates.
+
+## Support Desk — private support conversations
+
+Support Desk must provide private, individual support conversations between a user and authorized support staff.
+
+Requirements:
+
+- Each user can view and send messages only within their own support conversation or ticket.
+- Authorized Admin/Organizer support staff can view and respond to support requests according to the established support permissions.
+- One user's support conversation must never be visible to another ordinary user.
+- Enforce this through Supabase RLS and server-side authorization, not only UI filtering.
+- Keep ticket/message ownership linked to the authenticated user.
+- Show ticket status and conversation history where supported.
+- Allow staff to respond and update status according to existing rules.
+- Add loading, empty, error, sending, and retry states.
+- Do not leak private support messages into Team Chat or notifications.
+- Do not create fake support messages or sample tickets.
+
+## Home support shortcut
+
+The home screen's “Need Help or Rule Clarification?” action must open Support Desk, not global Team Chat.
+
+If the support interface requires new database objects or RLS changes, provide the exact SQL proposal for review without deploying it.
+
+# 8. ADMIN DEPOSITS AND WITHDRAWALS
+
+Improve the existing admin financial management screens without weakening their security.
+
+## Deposit management
+
+Display the real deposit records with relevant information:
+
+- User and appropriate display name
+- Amount
+- UTR/reference number
+- Submitted date and time
+- Current status
+- Payment screenshot, if stored and available
+
+## Withdrawal management
+
+Display:
+
+- User
+- Amount
+- Relevant payout details permitted for authorized staff
+- Request date
+- Current status
+- Available review actions
+
+## Responsive UI
+
+- Use compact, readable cards or rows.
+- Align amount, status, date, and action controls clearly.
+- Wrap content gracefully on narrow screens.
+- Do not use rigid widths that cause horizontal overflow.
+- Support filtering by status and appropriate search.
+- Show clear loading, empty, error, and retry states.
+- Display screenshot previews safely and allow authorized staff to inspect the original image when appropriate.
+
+## Financial correctness
+
+- Approve/reject actions must be protected by server-side authorization.
+- Never modify wallet balances directly from the Android client.
+- Use the existing trusted backend functions for financial transitions.
+- Preserve idempotency, transaction safety, ledger integrity, and audit logging.
+- Prevent double approval, duplicate credit, duplicate withdrawal processing, and invalid state transitions.
+- Display success only after the server confirms the operation.
+- If the operation fails, preserve the correct state and show an understandable error.
+- Do not expose financial records to ordinary users or unauthorized organizers.
+
+Before changing RPC permissions or RLS policies, inspect the existing implementation and report any security gaps. Do not deploy changes without approval.
+
+# 9. ROLE AND PERMISSION HANDLING
+
+Preserve role-based behavior for PLAYER, ORGANIZER, ADMIN, and any additional roles already supported by the project.
+
+- Remove role badges only from the top header.
+- Display the user's role in the Profile section.
+- Show appropriate role-specific information and actions within Profile.
+- Keep authorized admin and organizer functions available to the correct roles.
+- Never trust a role supplied only by local preferences, UI state, or an editable client field.
+- Verify sensitive operations on the backend.
+- Do not weaken authorization to make a screen or button work.
+- Keep ordinary users away from admin financial data, privileged tournament controls, and private support conversations.
+
+# 10. SUPABASE + ROOM DATA CONSISTENCY
+
+Review and strengthen synchronization across the application.
+
+Supabase is the authoritative source for remote shared data. Room is a local cache and offline support layer.
+
+Requirements:
+
+1. Reconcile remote data into Room only after a successful, authorized fetch.
+2. A successful response containing an empty list is valid and may remove stale cached records in the appropriate synchronization scope.
+3. A network, timeout, decoding, authentication, or RLS failure must never be treated as a successful empty list.
+4. A failed fetch must not erase valid cached records.
+5. When Supabase confirms a record was deleted, remove the stale local record so it cannot reappear in the UI.
+6. Ensure Room does not recreate deleted remote teams or tournaments from stale local names or IDs.
+7. Scope reconciliation correctly. Synchronizing one tournament's matches must not delete matches belonging to another tournament.
+8. Do not let cached data overwrite newer server data without a defined conflict-resolution policy.
+9. Do not report successful server writes until the intended server operation is confirmed.
+10. Apply appropriate Realtime subscriptions or refresh behavior to tournaments, registrations, banners, chat, support tickets, and other relevant screens.
+11. Cancel subscriptions and clean up listeners appropriately.
+12. Avoid unbounded background refreshes, duplicate subscriptions, or excessive database requests.
+13. Provide understandable offline and retry behavior.
+14. Preserve current working Room functionality and migrations.
+15. Do not resurrect deleted data during login, refresh, navigation, or app restart.
+
+Add regression tests for empty responses, failed requests, remote deletions, scoped reconciliation, and server-write failures.
+
+# 11. MATCH AND ROOM-CREDENTIAL SECURITY
+
+Review all operations that publish or modify match information, including:
+
+- `publishRoomCredentials`
+- `updateMatchRoom`
+- `updateMatchStatus`
+- Tournament status changes
+- Match result and other admin-managed update helpers
+
+Requirements:
+
+- Check remote write results before updating Room or UI.
+- Detect zero-row updates or rejected writes where the SDK and query design permit verification.
+- Ensure every update is scoped to the intended record ID.
+- Preserve local state on failed writes.
+- Avoid stale-data fallbacks that falsely report success.
+- Restrict room IDs and passwords to users authorized to access that match.
+- Do not expose private room credentials in public tournament listings, global queries, or unrelated users' responses.
+- Validate registration, match participation, publication state, and the existing access rules before returning credentials.
+- Enforce authorization on the backend.
+
+Inspect existing SQL and RLS policies, but do not assume that files in the repository match the live database deployment. Report any live checks that could not be performed.
+
+# 12. WALLET AND FINANCIAL DATA SAFETY
+
+Preserve the existing wallet and financial architecture.
+
+- Never trust a client-calculated balance for financial decisions.
+- Use authoritative backend results for wallet balances.
+- Do not allow ordinary users to write wallet ledger entries or directly change protected balances.
+- Preserve the existing append-only ledger design and audit trail.
+- Use trusted RPCs or equivalent server-side operations for deposits, withdrawals, tournament entry fees, rewards, and refunds.
+- Handle duplicate requests and retry safely.
+- Do not perform automatic financial actions merely because a screen is opened or refreshed.
+- Preserve pending and completed transaction states accurately.
+- Ensure failed financial requests do not appear successful.
+- Do not alter existing conversion rates, fees, reward amounts, or payout business rules unless explicitly instructed.
+
+# 13. PROFILE, NAVIGATION, AND GENERAL POLISH
+
+- Keep the existing navigation structure unless a specific change is necessary.
+- Remove obsolete Squad-related UI only where it is replaced by the new Team Chat and Support Desk design.
+- Keep Profile role information and existing account settings working.
+- Preserve login, signup, logout, wallet, notifications, tournaments, registration, results, and other working features.
+- Add consistent loading indicators, error messages, retry actions, and empty states.
+- Avoid unnecessary screen redesigns unrelated to these requirements.
+- Prevent crashes, duplicate navigation, stale ViewModel state, and repeated network submissions.
+- Ensure keyboard handling and scrolling work properly on smaller devices.
+- Keep accessibility and touch targets in mind.
+
+# 14. TESTING REQUIREMENTS
+
+Add or update tests using the project's current testing setup.
+
+At minimum, test:
+
+- Theme selection persistence and theme application.
+- Published banner filtering and banner failure handling.
+- Active tournament filtering and history preservation.
+- Successful empty response versus network failure reconciliation.
+- Deletion of remote tournaments and teams without resurrection.
+- Correct scoped match reconciliation.
+- Solo, Duo, and Squad form validation.
+- Duplicate registration prevention where testable.
+- Team Chat message submission and error handling.
+- Support Desk ownership and authorization behavior where testable.
+- Deposit and withdrawal UI state handling.
+- Failed admin updates preserving Room/UI state.
+- Room credential access behavior.
+- Existing Phase 1 regression tests continuing to pass.
+
+Use mocks, fakes, and local in-memory databases where appropriate. Unit tests must not contact or modify production Supabase data.
+
+Run the actual relevant Gradle build and test commands supported by this project. Fix compilation errors and regressions caused by your changes.
+
+If a test cannot verify a live RLS rule, say so explicitly. Passing client-side unit tests is not proof of backend security.
+
+# 15. IMPLEMENTATION STRATEGY
+
+Work in safe phases:
+
+**Phase A — Review and protect existing functionality**
+- Inspect the current project and Phase 1 fixes.
+- Confirm a recoverable backup.
+- Identify schema dependencies and security-sensitive areas.
+- Review outstanding direct-update helpers and room-credential access.
+
+**Phase B — Backend reliability**
+- Fix confirmed synchronization and server-write issues.
+- Ensure safe Room reconciliation.
+- Add focused regression tests.
+
+**Phase C — Theme and home**
+- Implement Light/Dark/System theme support.
+- Redesign the home header, wallet balance, and banner carousel.
+- Ensure banner publication uses real backend data.
+
+**Phase D — Tournament registration**
+- Implement Solo, Duo, and Squad participant forms.
+- Complete admin registration visibility and validation.
+
+**Phase E — Chat and support**
+- Implement global Team Chat.
+- Implement private Support Desk.
+- Connect the home support shortcut.
+
+**Phase F — Admin operations**
+- Improve deposit and withdrawal interfaces.
+- Verify server-confirmed financial actions and correct status handling.
+
+**Phase G — Final verification**
+- Run build and tests.
+- Review regressions and modified files.
+- Prepare a report of what is implemented and what remains blocked.
+
+You may combine closely related phases when safe, but do not make large unrelated changes in a single unverified patch. Do not stop at Phase A: implement the safe work that can be completed, and clearly report any feature that needs my approval or a missing backend dependency.
+
+# 16. DATABASE AND MIGRATION APPROVAL GATE
+
+If you discover that the existing schema, policies, RPCs, or Storage configuration cannot support a requested feature:
+
+1. Stop before changing or deploying the production database.
+2. Identify the precise missing table, column, index, constraint, RPC, or policy.
+3. Explain why the change is necessary.
+4. Provide a separate, reviewable SQL migration proposal.
+5. Explain potential effects on existing user data and backward compatibility.
+6. Wait for my explicit approval before executing or deploying the change.
+
+Never reset or recreate the production database as a shortcut.
+
+# 17. FINAL REPORT
+
+At the end, provide:
+
+1. A summary of features implemented.
+2. The exact list of files changed.
+3. The database schema assumptions and any migration proposals.
+4. The tests actually executed and their actual results.
+5. The actual build command and result.
+6. Any remaining bugs, limitations, or incomplete features.
+7. Any backend or dashboard steps I must perform manually.
+8. Any items that require explicit approval before proceeding.
+9. Confirmation that no production migration was deployed unless I explicitly authorized it.
+10. Confirmation that privileged secrets were not added to the APK.
+
+Do not claim full production readiness if live backend security, authorization, or device testing remains unverified.
+
+**FINAL OBJECTIVE:** Deliver a reliable, professional Revora esports app with a polished theme, real backend-synchronized banners and tournaments, correct Solo/Duo/Squad registration, global Team Chat, private Support Desk, secure admin financial operations, and consistent Supabase/Room synchronization—while preserving all existing working features and protecting production data.

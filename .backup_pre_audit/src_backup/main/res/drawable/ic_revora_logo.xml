@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Dark Charcoal Emblem Shield -->
+    <path
+        android:fillColor="#14161D"
+        android:strokeColor="#FF5722"
+        android:strokeWidth="3"
+        android:pathData="M54,10 L92,32 L92,76 L54,98 L16,76 L16,32 Z" />
+
+    <!-- Left Pillar of Geometric R (Warm Ivory) -->
+    <path
+        android:fillColor="#F4EFE6"
+        android:pathData="M34,30 L45,30 L45,78 L34,78 Z" />
+
+    <!-- Top Forward-Motion Loop of R (Vivid Orange) -->
+    <path
+        android:fillColor="#FF5722"
+        android:pathData="M48,30 L68,30 L78,40 L78,49 L68,57 L48,57 L48,47 L64,47 L67,44.5 L67,42.5 L64,40 L48,40 Z" />
+
+    <!-- Forward-Motion Diagonal Leg of R -->
+    <path
+        android:fillColor="#FF6D3A"
+        android:pathData="M53,59 L66,59 L79,78 L66,78 Z" />
+</vector>
