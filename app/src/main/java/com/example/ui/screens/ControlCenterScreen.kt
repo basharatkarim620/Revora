@@ -103,6 +103,7 @@ import com.example.ui.components.AdminDepositRequestCard
 import com.example.ui.components.AdminHomeBannersCard
 import com.example.ui.components.AdminWalletSettingsCard
 import com.example.ui.components.AdminWithdrawalRequestCard
+import com.example.ui.components.AdminUserModerationCard
 import com.example.ui.theme.BooyahGold
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FireOrange
@@ -522,6 +523,10 @@ fun ControlCenterScreen(
                 }
 
                 ControlCenterSection.PLAYERS -> {
+                    if (user.role == "ADMIN") {
+                        AdminUserModerationCard(isAdmin = true)
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
                     PlayerAndTeamManagementSectionView(
                         tournaments = manageableTournaments,
                         teams = allTeams,
