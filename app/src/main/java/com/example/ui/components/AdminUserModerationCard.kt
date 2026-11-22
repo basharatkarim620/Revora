@@ -187,52 +187,39 @@ fun AdminUserModerationCard(isAdmin: Boolean) {
         loading = true
         message = null
         scope.launch {
-            runCatching {
-                when (action) {
-                    "history" -> UserModerationApi.history(player.id)
-                    else -> UserModerationApi.moderate(
+            try {
+                if (action == "history") {
+                    val rows = UserModerationApi.history(player.id)
+                    history = (0 until rows.length()).mapNotNull { index ->
+                        rows.optJSONObject(index)?.let { item ->
+                            listOf(item.optString("action"), item.optString("duration"), item.optString("reason"), item.optString("created_at"))
+                                .filter { it.isNotBlank() }.joinToString(" • ")
+                        }
+                    }
+                    message = if (history.isEmpty()) "No moderation history for this player." else "Moderation history loaded."
+                } else {
+                    val result = UserModerationApi.moderate(
                         action = action,
                         targetId = player.id,
                         reason = reason.trim(),
                         permanent = permanent,
                         durationMinutes = duration.second
                     )
-                }
-            }.onSuccess { result ->
-                if (action == "history") {
-                    history = (0 until result.length()).mapNotNull { index ->
-                        result.optJSONObject(index)?.let { item ->
-                            listOf(
-                                item.optString("action"),
-                                item.optString("duration"),
-                                item.optString("reason"),
-                                item.optString("created_at")
-                            ).filter { it.isNotBlank() }.joinToString(" • ")
-                        }
-                    }
-                    message = if (history.isEmpty()) "No moderation history for this player." else "Moderation history loaded."
-                } else {
                     message = result.optString("message").ifBlank {
                         if (action == "unban") "Ban lifted." else "Ban applied."
                     }
-                    if (action == "unban" || action == "ban") {
-                        reason = ""
-                        scope.launch {
-                            runCatching { UserModerationApi.history(player.id) }
-                                .onSuccess { rows ->
-                                    history = (0 until rows.length()).mapNotNull { index ->
-                                        rows.optJSONObject(index)?.let { item ->
-                                            listOf(item.optString("action"), item.optString("duration"), item.optString("reason"), item.optString("created_at"))
-                                                .filter { it.isNotBlank() }.joinToString(" • ")
-                                        }
-                                    }
-                                }
+                    reason = ""
+                    val rows = UserModerationApi.history(player.id)
+                    history = (0 until rows.length()).mapNotNull { index ->
+                        rows.optJSONObject(index)?.let { item ->
+                            listOf(item.optString("action"), item.optString("duration"), item.optString("reason"), item.optString("created_at"))
+                                .filter { it.isNotBlank() }.joinToString(" • ")
                         }
                     }
                 }
                 isError = false
-            }.onFailure {
-                message = it.message ?: "Moderation request failed."
+            } catch (error: Exception) {
+                message = error.message ?: "Moderation request failed."
                 isError = true
             }
             loading = false
