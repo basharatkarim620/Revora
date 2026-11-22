@@ -1,16 +1,21 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,11 +27,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -36,18 +41,20 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,11 +62,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -77,38 +90,31 @@ import com.example.ui.viewmodel.ArenaXViewModel
 @Composable
 fun AuthScreen(viewModel: ArenaXViewModel) {
     val appColors = LocalAppColors.current
+    val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Login, 1: Signup
 
     // Auth state from ViewModel
     val authError by viewModel.authError.collectAsStateWithLifecycle()
+    val googleCollisionEmail by viewModel.googleCollisionEmail.collectAsStateWithLifecycle()
     val authSuccessMessage by viewModel.authSuccessMessage.collectAsStateWithLifecycle()
     val isAuthLoading by viewModel.isAuthLoading.collectAsStateWithLifecycle()
+    val pendingGoogleRegistration by viewModel.pendingGoogleRegistration.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Login Form fields
+    // Login Form fields (preserved untouched)
     var loginEmail by remember { mutableStateOf("") }
     var loginPassword by remember { mutableStateOf("") }
     var loginPasswordVisible by remember { mutableStateOf(false) }
 
-    // Signup Form fields
+    // Signup Form fields (Step 2 after Google verification)
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
-    var signupEmail by remember { mutableStateOf("") }
-    var signupPassword by remember { mutableStateOf("") }
-    var signupPasswordVisible by remember { mutableStateOf(false) }
     var freeFireIgn by remember { mutableStateOf("") }
     var freeFireUid by remember { mutableStateOf("") }
     var selectedMode by remember { mutableStateOf("SQUAD") }
     var teamName by remember { mutableStateOf("") }
     var mobileNumber by remember { mutableStateOf("") }
-
-    val hasMinLength by remember { derivedStateOf { signupPassword.length >= 6 } }
-    val hasUpperCase by remember { derivedStateOf { signupPassword.any { it.isUpperCase() } } }
-    val hasLowerCase by remember { derivedStateOf { signupPassword.any { it.isLowerCase() } } }
-    val hasDigit by remember { derivedStateOf { signupPassword.any { it.isDigit() } } }
-    val isSignupPasswordValid by remember {
-        derivedStateOf { hasMinLength && hasUpperCase && hasLowerCase && hasDigit }
-    }
+    var prefilledGoogleUserId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(viewModel.snackbarEvent) {
         viewModel.snackbarEvent.collect { msg ->
@@ -116,12 +122,23 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
         }
     }
 
-    LaunchedEffect(authSuccessMessage) {
-        if (authSuccessMessage != null && selectedTab == 1) {
-            selectedTab = 0
-            if (signupEmail.isNotBlank()) {
-                loginEmail = signupEmail.trim()
+    LaunchedEffect(pendingGoogleRegistration) {
+        val candidate = pendingGoogleRegistration
+        if (candidate != null) {
+            selectedTab = 1
+            if (prefilledGoogleUserId != candidate.userId) {
+                prefilledGoogleUserId = candidate.userId
+                fullName = candidate.suggestedFullName
+                username = candidate.suggestedUsername
             }
+        } else {
+            prefilledGoogleUserId = null
+        }
+    }
+
+    LaunchedEffect(authSuccessMessage) {
+        if (authSuccessMessage != null && selectedTab == 1 && pendingGoogleRegistration == null) {
+            selectedTab = 0
         }
     }
 
@@ -160,6 +177,7 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -266,24 +284,70 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE53935)),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ErrorOutline,
-                            contentDescription = "Error",
-                            tint = Color(0xFFE53935),
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = authError!!,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = appColors.textPrimary,
-                                fontWeight = FontWeight.Medium
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = "Error",
+                                tint = Color(0xFFE53935),
+                                modifier = Modifier.size(22.dp)
                             )
-                        )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = authError!!,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = appColors.textPrimary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            )
+                        }
+                        if (selectedTab == 0) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedTab = 1
+                                        viewModel.clearAuthMessages()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("CREATE ACCOUNT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = FireOrange)
+                                }
+                                if (loginEmail.contains("@")) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.requestPasswordReset(loginEmail) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text("RESET PASSWORD", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ElectricCyan)
+                                    }
+                                }
+                            }
+                        } else if (!googleCollisionEmail.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    loginEmail = googleCollisionEmail.orEmpty()
+                                    selectedTab = 0
+                                    viewModel.clearAuthMessages()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("btn_switch_to_login_on_collision"),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "LOG IN WITH EMAIL & PASSWORD",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = FireOrange
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -329,7 +393,7 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Email Address",
+                            text = "Email Address (or Registered Username / IGN)",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = appColors.textSecondary
@@ -361,13 +425,31 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        Text(
-                            text = "Password",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = appColors.textSecondary
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Password",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.textSecondary
+                                )
                             )
-                        )
+                            androidx.compose.material3.TextButton(
+                                onClick = { viewModel.requestPasswordReset(loginEmail) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.height(24.dp)
+                            ) {
+                                Text(
+                                    text = "Forgot Password?",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ElectricCyan
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = loginPassword,
@@ -434,300 +516,342 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
                     }
                 }
             } else {
-                // --- SIGNUP VIEW ---
+                // --- SIGNUP VIEW (Google Sign-In -> Esports Player Details) ---
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = appColors.card),
                     border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "PLAYER IDENTITY",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = ElectricCyan
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = fullName,
-                            onValueChange = {
-                                fullName = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Full Name") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_fullname"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = username,
-                            onValueChange = {
-                                username = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Revora Username") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_username"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = signupEmail,
-                            onValueChange = {
-                                signupEmail = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Email Address") },
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Email
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_email"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = signupPassword,
-                            onValueChange = {
-                                signupPassword = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Password") },
-                            placeholder = { Text("e.g. Revora2026", color = appColors.textTertiary, fontSize = 13.sp) },
-                            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = FireOrange) },
-                            trailingIcon = {
-                                IconButton(onClick = { signupPasswordVisible = !signupPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (signupPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = if (signupPasswordVisible) "Hide password" else "Show password",
-                                        tint = appColors.textSecondary
-                                    )
-                                }
-                            },
-                            visualTransformation = if (signupPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_password"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Password requirements checklist card
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = appColors.surface.copy(alpha = 0.8f)),
-                            border = androidx.compose.foundation.BorderStroke(0.5.dp, appColors.border),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    AnimatedContent(
+                        targetState = pendingGoogleRegistration,
+                        label = "google_registration_step_transition"
+                    ) { candidate ->
+                        if (candidate == null) {
+                            // Step 1: Verify Google Account
+                            Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
-                                    text = if (isSignupPasswordValid) "Password requirements met ✓" else "Password requirements:",
+                                    text = stringResource(R.string.auth_google_verify_title),
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSignupPasswordValid) Color(0xFF4CAF50) else ElectricCyan
+                                        color = ElectricCyan
                                     )
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    PasswordRequirementChip("6+ Chars", hasMinLength)
-                                    PasswordRequirementChip("Uppercase (A-Z)", hasUpperCase)
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    PasswordRequirementChip("Lowercase (a-z)", hasLowerCase)
-                                    PasswordRequirementChip("Number (0-9)", hasDigit)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Text(
-                            text = "FREE FIRE GAMING DETAILS",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = ElectricCyan
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = freeFireIgn,
-                            onValueChange = {
-                                freeFireIgn = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Free Fire In-Game Name (IGN)") },
-                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = FireOrange) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_ign"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = freeFireUid,
-                            onValueChange = {
-                                freeFireUid = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Free Fire UID (Account ID)") },
-                            leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, tint = FireOrange) },
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_uid"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = mobileNumber,
-                            onValueChange = {
-                                mobileNumber = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Mobile Number (10 digits)") },
-                            leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = FireOrange) },
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_mobile"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = teamName,
-                            onValueChange = {
-                                teamName = it
-                                viewModel.clearAuthMessages()
-                            },
-                            label = { Text("Squad / Team Name (Optional)") },
-                            leadingIcon = { Icon(Icons.Default.Group, contentDescription = null, tint = appColors.textSecondary) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_signup_team"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = appColors.border,
-                                focusedTextColor = appColors.textPrimary,
-                                unfocusedTextColor = appColors.textPrimary
-                            ),
-                            singleLine = true
-                        )
-
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        Button(
-                            onClick = {
-                                Log.d("ArenaX_Auth", "Signup button clicked in AuthScreen")
-                                viewModel.signup(
-                                    fullName = fullName.trim(),
-                                    username = username.trim(),
-                                    email = signupEmail.trim(),
-                                    pass = signupPassword,
-                                    ign = freeFireIgn.trim(),
-                                    uid = freeFireUid.trim(),
-                                    mode = selectedMode,
-                                    teamName = teamName.trim(),
-                                    mobileNumber = mobileNumber.trim()
-                                )
-                            },
-                            enabled = !isAuthLoading && signupEmail.isNotBlank() && isSignupPasswordValid && freeFireIgn.isNotBlank() && freeFireUid.isNotBlank(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .testTag("btn_submit_signup"),
-                            colors = ButtonDefaults.buttonColors(containerColor = FireOrange)
-                        ) {
-                            if (isAuthLoading) {
-                                androidx.compose.material3.CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    color = VoidBlack,
-                                    strokeWidth = 2.5.dp
-                                )
-                            } else {
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "COMPLETE REGISTRATION",
-                                    fontWeight = FontWeight.Black,
-                                    color = VoidBlack,
-                                    letterSpacing = 1.sp
+                                    text = stringResource(R.string.auth_google_verify_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = appColors.textSecondary
+                                    )
                                 )
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                OutlinedButton(
+                                    onClick = {
+                                        Log.d("ArenaX_Auth", "Continue with Google button clicked in AuthScreen")
+                                        viewModel.startGoogleRegistration(context)
+                                    },
+                                    enabled = !isAuthLoading,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = appColors.cardElevated,
+                                        contentColor = appColors.textPrimary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .testTag("btn_google_signup")
+                                ) {
+                                    if (isAuthLoading) {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            color = FireOrange,
+                                            strokeWidth = 2.5.dp
+                                        )
+                                    } else {
+                                        GoogleGLogoBadge(modifier = Modifier.size(20.dp))
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = stringResource(R.string.auth_continue_with_google),
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                color = appColors.textPrimary
+                                            )
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = "Your verified Gmail address is linked directly from Google — no manual email entry or password required.",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = appColors.textTertiary
+                                    )
+                                )
+                            }
+                        } else {
+                            // Step 2: Verified Google Account + Player Registration Details Form
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Surface(
+                                    color = Color(0xFF10B981).copy(alpha = 0.12f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        Color(0xFF10B981).copy(alpha = 0.45f)
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("card_google_verified_account")
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            GoogleGLogoBadge(modifier = Modifier.size(18.dp))
+                                            Icon(
+                                                imageVector = Icons.Default.VerifiedUser,
+                                                contentDescription = null,
+                                                tint = Color(0xFF10B981),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.auth_google_verified_badge),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF10B981)
+                                                )
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = candidate.verifiedEmail,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = appColors.textPrimary
+                                            ),
+                                            modifier = Modifier.testTag("text_google_verified_email")
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                fullName = ""
+                                                username = ""
+                                                prefilledGoogleUserId = null
+                                                viewModel.switchGoogleRegistrationAccount(context)
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 32.dp)
+                                                .testTag("btn_switch_google_account")
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.auth_google_switch_account),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = ElectricCyan
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                Text(
+                                    text = "PLAYER IDENTITY",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = ElectricCyan
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedTextField(
+                                    value = fullName,
+                                    onValueChange = {
+                                        fullName = it
+                                        viewModel.clearAuthMessages()
+                                    },
+                                    label = { Text("Full Name") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_signup_fullname"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = FireOrange,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    ),
+                                    singleLine = true
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedTextField(
+                                    value = username,
+                                    onValueChange = {
+                                        username = it
+                                        viewModel.clearAuthMessages()
+                                    },
+                                    label = { Text("Revora Username") },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_signup_username"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = FireOrange,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    ),
+                                    singleLine = true
+                                )
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                Text(
+                                    text = "ESPORTS PLAYER DETAILS",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = ElectricCyan
+                                    )
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedTextField(
+                                    value = freeFireIgn,
+                                    onValueChange = {
+                                        freeFireIgn = it
+                                        viewModel.clearAuthMessages()
+                                    },
+                                    label = { Text("Player In-Game Name (IGN)") },
+                                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = FireOrange) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_signup_ign"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = FireOrange,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    ),
+                                    singleLine = true
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedTextField(
+                                    value = freeFireUid,
+                                    onValueChange = {
+                                        freeFireUid = it
+                                        viewModel.clearAuthMessages()
+                                    },
+                                    label = { Text("Player Game UID (Account ID)") },
+                                    leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, tint = FireOrange) },
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_signup_uid"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = FireOrange,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    ),
+                                    singleLine = true
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedTextField(
+                                    value = mobileNumber,
+                                    onValueChange = {
+                                        mobileNumber = it
+                                        viewModel.clearAuthMessages()
+                                    },
+                                    label = { Text("Mobile Number (10 digits)") },
+                                    leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, tint = FireOrange) },
+                                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_signup_mobile"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = FireOrange,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    ),
+                                    singleLine = true
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedTextField(
+                                    value = teamName,
+                                    onValueChange = {
+                                        teamName = it
+                                        viewModel.clearAuthMessages()
+                                    },
+                                    label = { Text("Squad / Team Name (Optional)") },
+                                    leadingIcon = { Icon(Icons.Default.Group, contentDescription = null, tint = appColors.textSecondary) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_signup_team"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = FireOrange,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    ),
+                                    singleLine = true
+                                )
+
+                                Spacer(modifier = Modifier.height(18.dp))
+
+                                Button(
+                                    onClick = {
+                                        Log.d("ArenaX_Auth", "Complete Google registration clicked in AuthScreen")
+                                        viewModel.completeGoogleRegistration(
+                                            fullName = fullName.trim(),
+                                            username = username.trim(),
+                                            ign = freeFireIgn.trim(),
+                                            uid = freeFireUid.trim(),
+                                            mode = selectedMode,
+                                            teamName = teamName.trim(),
+                                            mobileNumber = mobileNumber.trim()
+                                        )
+                                    },
+                                    enabled = !isAuthLoading &&
+                                        fullName.isNotBlank() &&
+                                        username.isNotBlank() &&
+                                        freeFireIgn.isNotBlank() &&
+                                        freeFireUid.isNotBlank() &&
+                                        mobileNumber.isNotBlank(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("btn_submit_signup"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FireOrange)
+                                ) {
+                                    if (isAuthLoading) {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            color = VoidBlack,
+                                            strokeWidth = 2.5.dp
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "COMPLETE REGISTRATION",
+                                            fontWeight = FontWeight.Black,
+                                            color = VoidBlack,
+                                            letterSpacing = 1.sp
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -758,26 +882,61 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
 }
 
 @Composable
-private fun PasswordRequirementChip(text: String, isMet: Boolean) {
-    val appColors = LocalAppColors.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 1.dp)
-    ) {
-        Icon(
-            imageVector = if (isMet) Icons.Default.CheckCircle else Icons.Default.Info,
-            contentDescription = null,
-            tint = if (isMet) Color(0xFF4CAF50) else appColors.textTertiary,
-            modifier = Modifier.size(13.dp)
+private fun GoogleGLogoBadge(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeWidth = size.minDimension * 0.22f
+        val inset = strokeWidth / 2f
+        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+        val topLeft = Offset(inset, inset)
+
+        // Google Blue arc (right & top-right)
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -35f,
+            sweepAngle = 80f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 11.sp,
-                color = if (isMet) Color(0xFF4CAF50) else appColors.textSecondary,
-                fontWeight = if (isMet) FontWeight.SemiBold else FontWeight.Normal
-            )
+        // Google Green arc (bottom)
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 45f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+        )
+        // Google Yellow arc (left)
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 150f,
+            sweepAngle = 60f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+        )
+        // Google Red arc (top)
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = 210f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+        )
+        // Horizontal crossbar of the 'G'
+        val midY = size.height / 2f
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.52f, midY),
+            end = Offset(size.width - inset, midY),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Butt
         )
     }
 }

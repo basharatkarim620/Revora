@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">Revora</string>
+    <string name="auth_continue_with_google">Continue with Google</string>
+    <string name="auth_google_verify_title">GOOGLE ACCOUNT VERIFICATION</string>
+    <string name="auth_google_verify_subtitle">Verify your Google account to link a confirmed email and create your Revora player profile.</string>
+    <string name="auth_google_verified_badge">Verified via Google</string>
+    <string name="auth_google_switch_account">Use different Google account</string>
 </resources>

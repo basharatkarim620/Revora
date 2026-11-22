@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,45 +9,37 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Payment
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,60 +50,61 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.local.TournamentEntity
 import com.example.data.local.TournamentMatchEntity
-import com.example.data.local.TournamentResultEntity
-import com.example.data.local.UserEntity
 import com.example.data.local.WalletDepositEntity
-import com.example.data.local.WalletSettingsEntity
 import com.example.data.local.WalletWithdrawalEntity
-import com.example.ui.components.AdminDepositRequestCard
-import com.example.ui.components.AdminHomeBannersCard
-import com.example.ui.components.AdminWalletSettingsCard
-import com.example.ui.components.AdminWithdrawalRequestCard
+import com.example.ui.components.AboutRevoraDialog
 import com.example.ui.components.AdvancedMatchResultsDialog
 import com.example.ui.components.CancelMatchDialog
 import com.example.ui.components.CancelTournamentDialog
 import com.example.ui.components.CompletePayoutDialog
+import com.example.ui.components.ContactAndSocialDialog
+import com.example.ui.components.ImportantNoticesDialog
+import com.example.ui.components.LeaderboardDialog
+import com.example.ui.components.PlayerProfileOptionsCard
+import com.example.ui.components.PlayerStatisticsDialog
+import com.example.ui.components.PrivacyPolicyDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import com.example.ui.components.RejectDepositDialog
 import com.example.ui.components.RejectWithdrawalDialog
-import java.util.UUID
+import com.example.ui.components.RevoraAvatarImage
+import com.example.ui.components.RevoraFaqDialog
+import com.example.ui.components.TermsAndConditionsDialog
+import com.example.ui.components.calculateRealPlayerStats
 import com.example.ui.theme.BooyahGold
-import com.example.ui.theme.CardDark
-import com.example.ui.theme.CardElevated
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FireOrange
-import com.example.ui.theme.FlameYellow
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.theme.LocalThemeMode
-import com.example.ui.theme.OutlineBorder
+import com.example.ui.theme.NeonGreen
 import com.example.ui.theme.StatusError
-import com.example.ui.theme.StatusNeutral
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
-import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.ThemeManager
 import com.example.ui.theme.ThemeMode
-import com.example.ui.theme.VoidBlack
 import com.example.ui.viewmodel.ArenaXViewModel
 import com.example.util.DateTimeUtils
 import com.example.util.RosterCodec
@@ -118,94 +113,239 @@ import com.example.util.RosterCodec
 fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
     val appColors = LocalAppColors.current
     val currentThemeMode = LocalThemeMode.current
+    val context = LocalContext.current
+
     val currentUser by viewModel.currentUser.collectAsState()
     val allTournaments by viewModel.allTournaments.collectAsState()
     val allMatches by viewModel.allMatches.collectAsState()
+    val allResults by viewModel.allResults.collectAsState()
+    val userRegistrations by viewModel.userRegistrations.collectAsState()
+    val walletLedger by viewModel.walletLedger.collectAsState()
+    val userNotifications by viewModel.userNotifications.collectAsState()
+    val unreadNotificationCount by viewModel.unreadNotificationCount.collectAsState()
     val allTickets by viewModel.allTickets.collectAsState()
-    val allHomeBanners by viewModel.allHomeBanners.collectAsState()
     val walletSettings by viewModel.walletSettings.collectAsState()
     val allDeposits by viewModel.allDeposits.collectAsState()
     val allWithdrawals by viewModel.allWithdrawals.collectAsState()
+    val allTeams by viewModel.allTeams.collectAsState()
+    val allTeamMembers by viewModel.allTeamMembers.collectAsState()
+    val inspectedSquadForDetails by viewModel.inspectedSquadForDetails.collectAsState()
+    val isLoadingSquadDetails by viewModel.isLoadingSquadDetails.collectAsState()
+    val inspectedPublicProfileUserId by viewModel.inspectedPublicProfileUserId.collectAsState()
+    val inspectedPublicProfile by viewModel.inspectedPublicProfile.collectAsState()
+    val isLoadingPublicProfile by viewModel.isLoadingPublicProfile.collectAsState()
+    val publicProfileError by viewModel.publicProfileError.collectAsState()
 
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showStatsDialog by remember { mutableStateOf(false) }
+    var showLeaderboardDialog by remember { mutableStateOf(false) }
+    var showImportantNoticeDialog by remember { mutableStateOf(false) }
+    var showFaqDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var showContactDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var deleteAccountReason by remember { mutableStateOf("") }
+
+    val externalAdminSectionFilter by viewModel.adminDashboardSectionFilter.collectAsState()
+    var showControlCenter by rememberSaveable { mutableStateOf(false) }
+    var controlCenterInitialSection by rememberSaveable { mutableStateOf("OVERVIEW") }
+
+    LaunchedEffect(externalAdminSectionFilter) {
+        if (externalAdminSectionFilter.isNotBlank() && externalAdminSectionFilter != "ALL") {
+            controlCenterInitialSection = externalAdminSectionFilter
+            showControlCenter = true
+        }
+    }
+
     var selectedTournamentForRoomMgmt by remember { mutableStateOf<TournamentEntity?>(null) }
-    var selectedMatchForRoomMgmt by remember { mutableStateOf<TournamentMatchEntity?>(null) }
     var selectedTournamentForResults by remember { mutableStateOf<TournamentEntity?>(null) }
     var selectedTournamentForRoster by remember { mutableStateOf<TournamentEntity?>(null) }
 
-    var depositFilter by remember { mutableStateOf("ALL") }
-    var withdrawalFilter by remember { mutableStateOf("ALL") }
     var depositToReject by remember { mutableStateOf<WalletDepositEntity?>(null) }
     var withdrawalToComplete by remember { mutableStateOf<WalletWithdrawalEntity?>(null) }
     var withdrawalToReject by remember { mutableStateOf<WalletWithdrawalEntity?>(null) }
     var tournamentToCancel by remember { mutableStateOf<TournamentEntity?>(null) }
     var matchToCancel by remember { mutableStateOf<TournamentMatchEntity?>(null) }
 
-    currentUser?.let { user ->
-        val isOrganizer = user.role == "ORGANIZER" || user.role == "ADMIN"
-        val isAdmin = user.role == "ADMIN"
+    val showE2EStorageTest by viewModel.showE2EStorageTestScreen.collectAsState()
+    val rankedProfile by viewModel.currentPlayerRankedProfile.collectAsState()
+    val activeSeason by viewModel.activeSeason.collectAsState()
+    val rankTierConfigs by viewModel.rankTierConfigs.collectAsState()
+    val missionsWithProgress by viewModel.missionsWithProgress.collectAsState()
+    val rpLedger by viewModel.currentPlayerRpLedger.collectAsState()
+    val seasonHistory by viewModel.currentPlayerSeasonHistory.collectAsState()
+    val isRankedOfflineFallback by viewModel.isRankedOfflineFallback.collectAsState()
+    val isUploadingImage by viewModel.isUploadingImage.collectAsState()
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(appColors.background)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                Spacer(modifier = Modifier.height(8.dp))
-                // Minimalist Profile Card with Authenticated Role
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = appColors.card),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+    var showRankedFullScreen by rememberSaveable { mutableStateOf(false) }
+    var pendingAvatarCropUri by remember { mutableStateOf<Uri?>(null) }
+
+    val directAvatarPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            pendingAvatarCropUri = uri
+        }
+    }
+
+    LaunchedEffect(currentUser?.id, allTournaments.size, allResults.size) {
+        viewModel.syncRankedAndMissions()
+    }
+
+    LaunchedEffect(showRankedFullScreen) {
+        if (showRankedFullScreen) {
+            viewModel.refreshMissionsOnOpen()
+        }
+    }
+
+    pendingAvatarCropUri?.let { cropUri ->
+        com.example.ui.components.AvatarCropPreviewDialog(
+            uri = cropUri,
+            isUploading = isUploadingImage,
+            onConfirmCropAndUpload = { croppedBitmap ->
+                viewModel.uploadAndSaveCroppedProfileAvatar(croppedBitmap) { _, _ ->
+                    pendingAvatarCropUri = null
+                }
+            },
+            onDismiss = { pendingAvatarCropUri = null }
+        )
+    }
+
+    currentUser?.let { user ->
+        val isOrganizer = user.role == "ORGANIZER" || user.role == "ADMIN" || user.role == "SUPER_ADMIN"
+        val isAdmin = user.role == "ADMIN" || user.role == "SUPER_ADMIN"
+        val realStats = remember(user, userRegistrations, allResults, allTournaments, walletLedger) {
+            calculateRealPlayerStats(user, userRegistrations, allResults, allTournaments, walletLedger)
+        }
+        val claimableMissionsCount = remember(missionsWithProgress) {
+            missionsWithProgress.count { it.second.isClaimable }
+        }
+
+        androidx.activity.compose.BackHandler(enabled = showRankedFullScreen) {
+            showRankedFullScreen = false
+        }
+
+        if (showE2EStorageTest) {
+            E2EStorageTestScreen(
+                viewModel = viewModel,
+                onClose = { viewModel.closeE2EStorageTest() }
+            )
+        } else if (showRankedFullScreen) {
+            com.example.ui.components.RevoraRankedFullScreen(
+                profile = rankedProfile,
+                activeSeason = activeSeason,
+                tierConfigs = rankTierConfigs,
+                missionsWithProgress = missionsWithProgress,
+                rpLedger = rpLedger,
+                seasonHistory = seasonHistory,
+                onClaimMissionReward = { missionId -> viewModel.claimMissionReward(missionId) },
+                onEquipTitle = { title -> viewModel.equipRankedTitle(title) },
+                onUpdateFeaturedBadges = { badges -> viewModel.updateFeaturedBadges(badges) },
+                isOfflineFallback = isRankedOfflineFallback,
+                onOpenMissions = { viewModel.refreshMissionsOnOpen() },
+                onBack = { showRankedFullScreen = false }
+            )
+        } else if (showControlCenter && isOrganizer) {
+            ControlCenterScreen(
+                user = user,
+                viewModel = viewModel,
+                initialSectionKey = controlCenterInitialSection,
+                onClose = {
+                    showControlCenter = false
+                    viewModel.adminDashboardSectionFilter.value = "ALL"
+                },
+                onOpenRoomMgmtModal = { tour -> selectedTournamentForRoomMgmt = tour },
+                onOpenResultsModal = { tour -> selectedTournamentForResults = tour },
+                onOpenRosterModal = { tour ->
+                    selectedTournamentForRoster = tour
+                    viewModel.syncRegistrationsForTournament(tour.id)
+                },
+                onRequestCancelTournament = { tour -> tournamentToCancel = tour },
+                onRequestCancelMatch = { match -> matchToCancel = match },
+                onRequestRejectDeposit = { dep -> depositToReject = dep },
+                onRequestCompleteWithdrawal = { wth -> withdrawalToComplete = wth },
+                onRequestRejectWithdrawal = { wth -> withdrawalToReject = wth }
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(appColors.background)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                // SECTION 1: OPEN EDITORIAL PLAYER IDENTITY & COMPETITIVE STATS
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Box(
                                     modifier = Modifier
-                                        .size(50.dp)
-                                        .clip(CircleShape)
-                                        .background(appColors.cardElevated)
-                                        .border(1.5.dp, FireOrange, CircleShape),
-                                    contentAlignment = Alignment.Center
+                                        .clickable {
+                                            directAvatarPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                        .testTag("profile_avatar_tap_target"),
+                                    contentAlignment = Alignment.BottomEnd
                                 ) {
-                                    Text(
-                                        text = user.freeFireIgn.take(2).uppercase(),
-                                        fontWeight = FontWeight.Black,
-                                        color = FireOrange,
-                                        fontSize = 18.sp
+                                    RevoraAvatarImage(
+                                        rawAvatarUrl = user.avatarUrl,
+                                        ignOrName = user.freeFireIgn.ifBlank { user.fullName },
+                                        userId = user.id,
+                                        sizeDp = 64.dp,
+                                        fontSize = 20.sp,
+                                        borderColor = appColors.primaryAction,
+                                        isOnlineOverride = true,
+                                        modifier = Modifier.testTag("profile_avatar_image")
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(appColors.primaryAction)
+                                            .border(1.5.dp, appColors.background, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PhotoCamera,
+                                            contentDescription = "Change Profile Picture",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(14.dp))
 
                                 Column {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = user.fullName,
-                                            fontWeight = FontWeight.Black,
-                                            color = appColors.textPrimary,
-                                            style = MaterialTheme.typography.titleMedium
+                                        com.example.ui.components.RevoraRankedUsernameText(
+                                            username = user.fullName.ifBlank { user.freeFireIgn },
+                                            userId = user.id,
+                                            explicitRankTier = rankedProfile.careerTierEnum,
+                                            fontSize = 18.sp,
+                                            showMiniBadge = true
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
+                                                .clip(RoundedCornerShape(6.dp))
                                                 .background(
                                                     when {
-                                                        isAdmin -> StatusError.copy(alpha = 0.2f)
-                                                        isOrganizer -> ElectricCyan.copy(alpha = 0.2f)
-                                                        else -> FireOrange.copy(alpha = 0.15f)
+                                                        isAdmin -> StatusError.copy(alpha = 0.16f)
+                                                        isOrganizer -> ElectricCyan.copy(alpha = 0.16f)
+                                                        else -> appColors.primaryAction.copy(alpha = 0.14f)
                                                     }
                                                 )
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .padding(horizontal = 7.dp, vertical = 3.dp)
                                                 .testTag("profile_role_badge")
                                         ) {
                                             Text(
@@ -214,12 +354,12 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                                     isOrganizer -> "Organizer"
                                                     else -> "Player"
                                                 },
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Black,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
                                                 color = when {
                                                     isAdmin -> StatusError
                                                     isOrganizer -> ElectricCyan
-                                                    else -> FireOrange
+                                                    else -> appColors.primaryAction
                                                 }
                                             )
                                         }
@@ -228,13 +368,48 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                     Text(
                                         text = "IGN: ${user.freeFireIgn} • UID: ${user.freeFireUid}",
                                         color = appColors.textSecondary,
-                                        fontSize = 12.sp
+                                        fontSize = 13.sp
                                     )
+                                    val userSquad = remember(allTeams, allTeamMembers, user.id, user.teamName) {
+                                        allTeams.firstOrNull {
+                                            it.leaderUserId == user.id ||
+                                                (user.teamName.isNotBlank() && it.name.equals(user.teamName, ignoreCase = true))
+                                        } ?: allTeams.firstOrNull { t ->
+                                            allTeamMembers.any { m -> m.teamId == t.id && m.userId == user.id }
+                                        }
+                                    }
                                     Text(
-                                        text = "Squad: ${user.teamName}",
-                                        color = appColors.textTertiary,
-                                        fontSize = 11.sp
+                                        text = "Rank: ${rankedProfile.formattedCareerRank} (${rankedProfile.careerRp} RP) • Squad: ${userSquad?.name ?: user.teamName.ifBlank { "Independent" }}",
+                                        color = appColors.primaryAction,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .clickable(enabled = userSquad != null || user.teamName.isNotBlank()) {
+                                                val targetKey = userSquad?.id ?: user.teamName
+                                                if (targetKey.isNotBlank()) {
+                                                    viewModel.openSquadDetails(targetKey)
+                                                }
+                                            }
+                                            .testTag("profile_squad_link")
                                     )
+                                    if (userSquad != null) {
+                                        Text(
+                                            text = "Squad ID: ${userSquad.id.take(12)} • Tap to view members & logo",
+                                            color = appColors.textSecondary,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier
+                                                .clickable { viewModel.openSquadDetails(userSquad.id) }
+                                                .testTag("profile_squad_id_badge")
+                                        )
+                                    }
+                                    if (user.mobileNumber.isNotBlank()) {
+                                        Text(
+                                            text = "Mobile: ${user.mobileNumber}",
+                                            color = appColors.textTertiary,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.testTag("profile_mobile_number")
+                                        )
+                                    }
                                 }
                             }
 
@@ -242,279 +417,424 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                 onClick = { showEditProfileDialog = true },
                                 modifier = Modifier.testTag("btn_edit_profile")
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit Profile", tint = appColors.textSecondary, modifier = Modifier.size(18.dp))
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Player Stats Matrix
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(appColors.cardElevated)
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            StatBox(label = "Matches", value = "${user.totalMatches}", color = appColors.textPrimary)
-                            StatBox(label = "Booyahs", value = "${user.booyahCount}", color = BooyahGold)
-                            StatBox(label = "Total Kills", value = "${user.totalKills}", color = FireOrange)
-                            val winRate = if (user.totalMatches > 0) ((user.booyahCount.toDouble() / user.totalMatches) * 100).toInt() else 0
-                            StatBox(label = "Win Rate", value = "$winRate%", color = StatusSuccess)
-                        }
-                    }
-                }
-            }
-
-            // SECTION 2: APP THEME & APPEARANCE SELECTION CARD
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("card_theme_settings"),
-                    colors = CardDefaults.cardColors(containerColor = appColors.card),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.Palette,
-                                    contentDescription = null,
-                                    tint = FireOrange,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "APP THEME & APPEARANCE",
-                                    fontWeight = FontWeight.Black,
-                                    color = appColors.textPrimary,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 0.5.sp
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit Profile",
+                                    tint = appColors.primaryAction,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
-                            Text(
-                                text = when (currentThemeMode) {
-                                    ThemeMode.LIGHT -> "Light"
-                                    ThemeMode.DARK -> "Dark"
-                                    ThemeMode.SYSTEM -> "System Default"
-                                },
-                                fontWeight = FontWeight.Bold,
-                                color = FireOrange,
-                                fontSize = 11.sp
-                            )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        val userBiosMap by com.example.data.remote.SupabaseConfig.userBios.collectAsState()
+                        val availabilityPosts by viewModel.playerAvailabilityPosts.collectAsState()
+                        val resolvedUserBio = remember(user.id, user.freeFireIgn, userBiosMap, availabilityPosts) {
+                            com.example.data.remote.SupabaseConfig.getUserBio(user.id, user.freeFireIgn)
+                                .ifBlank {
+                                    availabilityPosts.firstOrNull { it.playerId == user.id }?.description.orEmpty()
+                                }
+                                .trim()
+                        }
+                        var isBioExpanded by rememberSaveable { mutableStateOf(false) }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf(
-                                ThemeMode.LIGHT to "LIGHT",
-                                ThemeMode.DARK to "DARK",
-                                ThemeMode.SYSTEM to "SYSTEM"
-                            ).forEach { (mode, label) ->
-                                val isSelected = currentThemeMode == mode
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) FireOrange else appColors.cardElevated)
-                                        .border(1.dp, if (isSelected) FireOrange else appColors.border, RoundedCornerShape(8.dp))
-                                        .clickable { ThemeManager.setThemeMode(mode) }
-                                        .padding(vertical = 8.dp)
-                                        .testTag("theme_option_${label.lowercase()}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                        if (resolvedUserBio.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_bio_container")
+                            ) {
+                                val isLongBio = resolvedUserBio.length > 110 || resolvedUserBio.count { it == '\n' } >= 2
+                                Text(
+                                    text = if (isLongBio && !isBioExpanded) {
+                                        resolvedUserBio.take(110).trimEnd() + "…"
+                                    } else {
+                                        resolvedUserBio
+                                    },
+                                    color = appColors.textPrimary,
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (isLongBio) {
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = label,
-                                        fontWeight = FontWeight.Black,
-                                        color = if (isSelected) androidx.compose.ui.graphics.Color.White else appColors.textSecondary,
-                                        fontSize = 11.sp
+                                        text = if (isBioExpanded) "Show less" else "Read more",
+                                        color = appColors.primaryAction,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clickable { isBioExpanded = !isBioExpanded }
+                                            .testTag("btn_toggle_profile_bio")
                                     )
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // De-boxed Open Horizontal Telemetry Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            StatBox(label = "Matches", value = "${realStats.matchesJoined}", color = appColors.textPrimary)
+                            Box(modifier = Modifier.width(0.5.dp).height(28.dp).background(appColors.divider))
+                            StatBox(label = "#1 Wins", value = "${realStats.winsCount}", color = BooyahGold)
+                            Box(modifier = Modifier.width(0.5.dp).height(28.dp).background(appColors.divider))
+                            StatBox(label = "Total Kills", value = "${realStats.totalKills}", color = appColors.primaryAction)
+                            Box(modifier = Modifier.width(0.5.dp).height(28.dp).background(appColors.divider))
+                            StatBox(label = "Win Rate", value = "${realStats.winRatePercent}%", color = StatusSuccess)
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(thickness = 0.5.dp, color = appColors.divider)
                     }
                 }
-            }
 
-            // SECTION 4 & 12: CUSTOM ROOM MANAGEMENT (Dedicated section for Organizers/Admins)
-            if (isOrganizer) {
+                // SECTION 1.25: DEDICATED MY SQUAD SECTION
                 item {
-                    Text(
-                        text = "CUSTOM ROOM MANAGEMENT",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Black,
-                            color = ElectricCyan,
-                            letterSpacing = 1.sp
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Manage confidential custom room credentials and publication for tournament matches.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = appColors.textSecondary, fontSize = 11.sp)
-                    )
-                }
+                    val userActiveMembership = remember(allTeams, allTeamMembers, user.id, user.freeFireIgn) {
+                        val memberEntry = allTeamMembers.firstOrNull {
+                            (user.id.isNotBlank() && it.userId.equals(user.id, ignoreCase = true)) ||
+                                (user.freeFireIgn.isNotBlank() && it.ign.equals(user.freeFireIgn, ignoreCase = true))
+                        }
+                        val team = allTeams.firstOrNull {
+                            (user.id.isNotBlank() && it.leaderUserId.equals(user.id, ignoreCase = true)) ||
+                                (memberEntry != null && it.id == memberEntry.teamId)
+                        }
+                        team to memberEntry
+                    }
+                    val mySquad = userActiveMembership.first
+                    val myMemberRow = userActiveMembership.second
+                    var showLeaveSquadConfirm by remember { mutableStateOf(false) }
 
-                items(allTournaments) { tour ->
-                    val tourMatches = allMatches.filter { it.tournamentId == tour.id }
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = appColors.cardElevated),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_profile_my_squad"),
+                        colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                        border = BorderStroke(0.5.dp, if (mySquad != null) ElectricCyan.copy(alpha = 0.45f) else appColors.divider),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = tour.name,
-                                fontWeight = FontWeight.Bold,
-                                color = appColors.textPrimary,
-                                fontSize = 14.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${tour.mode} • ${tour.mapName} • ${tourMatches.size} Match(es)",
-                                color = appColors.textSecondary,
-                                fontSize = 11.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Button(
-                                    onClick = { selectedTournamentForRoomMgmt = tour },
-                                    colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp)
-                                        .testTag("btn_room_mgmt_${tour.id}")
-                                ) {
-                                    Icon(Icons.Default.Key, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("MANAGE ROOMS", fontWeight = FontWeight.Black, color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, maxLines = 1)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Groups,
+                                        contentDescription = null,
+                                        tint = ElectricCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "MY SQUAD",
+                                        fontWeight = FontWeight.Bold,
+                                        color = appColors.textPrimary,
+                                        fontSize = 13.sp,
+                                        letterSpacing = 0.5.sp
+                                    )
                                 }
-
-                                Button(
-                                    onClick = { selectedTournamentForResults = tour },
-                                    colors = ButtonDefaults.buttonColors(containerColor = appColors.card),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp)
-                                        .testTag("btn_record_results_${tour.id}")
-                                ) {
-                                    Text("RECORD RESULTS", fontWeight = FontWeight.Bold, color = appColors.textPrimary, fontSize = 11.sp, maxLines = 1)
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            OutlinedButton(
-                                onClick = {
-                                    selectedTournamentForRoster = tour
-                                    viewModel.syncRegistrationsForTournament(tour.id)
-                                },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
-                                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(36.dp)
-                                    .testTag("btn_view_roster_${tour.id}")
-                            ) {
-                                Icon(Icons.Default.Group, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("VIEW REGISTERED ROSTER & PARTICIPANTS", fontWeight = FontWeight.Bold, color = ElectricCyan, fontSize = 11.sp, maxLines = 1)
-                            }
-
-                            if (tour.status != "CANCELLED" && tour.status != "COMPLETED") {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedButton(
-                                    onClick = { tournamentToCancel = tour },
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusError),
-                                    border = BorderStroke(1.dp, StatusError.copy(alpha = 0.7f)),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(36.dp)
-                                        .testTag("btn_cancel_tour_${tour.id}")
-                                ) {
-                                    Icon(Icons.Default.Cancel, contentDescription = null, tint = StatusError, modifier = Modifier.size(14.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("CANCEL TOURNAMENT & REFUND", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 11.sp, maxLines = 1)
-                                }
-                            }
-
-                            if (tourMatches.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                tourMatches.forEach { match ->
-                                    val startIST = DateTimeUtils.formatTimeIST(match.startTimeMillis)
-                                    Row(
+                                if (mySquad != null) {
+                                    val roleLabel = when {
+                                        mySquad.leaderUserId.equals(user.id, ignoreCase = true) -> "LEADER"
+                                        myMemberRow?.role?.isNotBlank() == true -> myMemberRow.role.uppercase()
+                                        else -> "MEMBER"
+                                    }
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 2.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(ElectricCyan.copy(alpha = 0.16f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
                                     ) {
                                         Text(
-                                            text = "• ${match.name} ($startIST)",
-                                            fontSize = 11.sp,
-                                            color = appColors.textSecondary
+                                            text = roleLabel,
+                                            color = ElectricCyan,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp
                                         )
+                                    }
+                                }
+                            }
 
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(3.dp))
-                                                    .background(
-                                                        if (match.status == "ABANDONED" || match.status == "CANCELLED") StatusError.copy(alpha = 0.2f)
-                                                        else if (match.isRoomPublished) StatusSuccess.copy(alpha = 0.2f)
-                                                        else StatusWarning.copy(alpha = 0.2f)
-                                                    )
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                                            ) {
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            if (mySquad != null) {
+                                val squadMembers = allTeamMembers.filter { it.teamId == mySquad.id }
+                                val memberCount = squadMembers.size.coerceIn(1, 4)
+                                val squadLogoUrl = com.example.data.remote.SupabaseConfig.getTeamLogo(
+                                    mySquad.id,
+                                    mySquad.name
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    com.example.ui.components.RevoraTeamLogoImage(
+                                        rawLogoUrl = squadLogoUrl,
+                                        teamName = mySquad.name,
+                                        teamTag = mySquad.tag,
+                                        sizeDp = 48.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${mySquad.name} [${mySquad.tag}]",
+                                            fontWeight = FontWeight.Bold,
+                                            color = appColors.textPrimary,
+                                            fontSize = 16.sp
+                                        )
+                                        Text(
+                                            text = "$memberCount/4 Active Members • Leader: ${mySquad.leaderIgn.ifBlank { user.freeFireIgn }}",
+                                            color = appColors.textSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { viewModel.openSquadDetails(mySquad.id) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("btn_profile_view_my_squad"),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = "View Squad",
+                                            color = com.example.ui.theme.VoidBlack,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            viewModel.selectTab(4)
+                                            viewModel.openSquadConversation(mySquad.id)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("btn_profile_open_squad_chat"),
+                                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Squad Chat",
+                                            color = ElectricCyan,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showLeaveSquadConfirm = true },
+                                        modifier = Modifier.testTag("btn_profile_leave_squad"),
+                                        border = BorderStroke(1.dp, StatusError.copy(alpha = 0.6f)),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Leave",
+                                            color = StatusError,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+
+                                if (showLeaveSquadConfirm) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = StatusError.copy(alpha = 0.1f),
+                                        border = BorderStroke(1.dp, StatusError.copy(alpha = 0.45f)),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text(
+                                                text = "Leave '${mySquad.name}'?",
+                                                fontWeight = FontWeight.Bold,
+                                                color = appColors.textPrimary,
+                                                fontSize = 13.sp
+                                            )
+                                            Text(
+                                                text = "Leaving your current squad allows you to join or create another squad.",
+                                                color = appColors.textSecondary,
+                                                fontSize = 12.sp
+                                            )
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(
+                                                    onClick = {
+                                                        showLeaveSquadConfirm = false
+                                                        viewModel.leaveSquad(mySquad.id)
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = StatusError),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                                ) {
+                                                    Text("Confirm Leave", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { showLeaveSquadConfirm = false },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.weight(1f),
+                                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                                ) {
+                                                    Text("Cancel", color = appColors.textSecondary, fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "You are not currently in an active squad. Join an open squad or create your own squad to compete in Duo & Squad tournaments.",
+                                    color = appColors.textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = { viewModel.selectTab(0) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("btn_profile_find_or_create_squad"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAction),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "FIND OR CREATE SQUAD",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+
+                            val teamInvitations by viewModel.teamInvitations.collectAsState()
+                            val myPendingInvites = remember(teamInvitations, user.id) {
+                                teamInvitations.filter {
+                                    it.playerId.equals(user.id, ignoreCase = true) && it.isPending
+                                }
+                            }
+                            if (myPendingInvites.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                HorizontalDivider(color = appColors.divider)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "SQUAD INVITATIONS (${myPendingInvites.size})",
+                                        fontWeight = FontWeight.Black,
+                                        color = BooyahGold,
+                                        fontSize = 11.sp
+                                    )
+                                    TextButton(
+                                        onClick = { viewModel.openSquadFinder("INVITATIONS") },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                        modifier = Modifier.testTag("btn_profile_view_all_invites")
+                                    ) {
+                                        Text(
+                                            text = "View All",
+                                            color = ElectricCyan,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                                myPendingInvites.take(2).forEach { invite ->
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = appColors.cardElevated,
+                                        border = BorderStroke(1.dp, BooyahGold.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("profile_pending_invite_${invite.id}")
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text(
+                                                text = buildString {
+                                                    append(invite.teamName.ifBlank { "Squad" })
+                                                    if (invite.teamTag.isNotBlank()) append(" [${invite.teamTag}]")
+                                                },
+                                                fontWeight = FontWeight.Bold,
+                                                color = appColors.textPrimary,
+                                                fontSize = 13.sp
+                                            )
+                                            if (invite.leaderIgn.isNotBlank()) {
                                                 Text(
-                                                    text = if (match.status == "ABANDONED" || match.status == "CANCELLED") "CANCELLED"
-                                                    else if (match.isRoomPublished) "PUBLISHED"
-                                                    else "CONFIDENTIAL",
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (match.status == "ABANDONED" || match.status == "CANCELLED") StatusError
-                                                    else if (match.isRoomPublished) StatusSuccess
-                                                    else StatusWarning
+                                                    text = "Invited by ${invite.leaderIgn}",
+                                                    color = appColors.textSecondary,
+                                                    fontSize = 11.sp
                                                 )
                                             }
-
-                                            if (match.status != "ABANDONED" && match.status != "CANCELLED" && match.status != "COMPLETED" && tour.status != "CANCELLED") {
-                                                Spacer(modifier = Modifier.width(6.dp))
+                                            if (invite.message.isNotBlank()) {
+                                                Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
-                                                    text = "CANCEL",
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = StatusError,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(3.dp))
-                                                        .clickable { matchToCancel = match }
-                                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                                        .testTag("btn_cancel_match_${match.id}")
+                                                    text = "\"${invite.message}\"",
+                                                    color = appColors.textSecondary,
+                                                    fontSize = 11.sp
                                                 )
+                                            }
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { viewModel.openSquadDetails(invite.teamId) },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier.weight(1f).height(34.dp),
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("View Squad", color = ElectricCyan, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                }
+                                                Button(
+                                                    onClick = { viewModel.respondTeamInvitation(invite.id, accept = true) },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(34.dp)
+                                                        .testTag("btn_profile_accept_invite_${invite.id}"),
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("Accept", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { viewModel.respondTeamInvitation(invite.id, accept = false) },
+                                                    border = BorderStroke(1.dp, StatusError.copy(alpha = 0.7f)),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(34.dp)
+                                                        .testTag("btn_profile_reject_invite_${invite.id}"),
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("Reject", color = StatusError, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                                }
                                             }
                                         }
                                     }
@@ -523,477 +843,1177 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                         }
                     }
                 }
-            }
 
-            // ORGANIZER / ADMIN CREATION CALLOUT
-            if (isOrganizer) {
+                // SECTION 1.5: REVORA RANKED & INTERACTIVE MISSIONS ENTRY CARD (Parts 5, 6, 7 & 8)
                 item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Button(
-                        onClick = { viewModel.showCreateTournamentDialog.value = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
+                    com.example.ui.components.RevoraRankedEntryCard(
+                        profile = rankedProfile,
+                        activeSeason = activeSeason,
+                        claimableMissionsCount = claimableMissionsCount,
+                        onClick = { showRankedFullScreen = true }
+                    )
+                }
+
+                // SECTION 2: DEDICATED ADMIN & ORGANIZER CONTROL CENTER ENTRY CARD (Phase 3 & 4)
+                if (isOrganizer) {
+                    item {
+                        val pendingDepositsCount = allDeposits.count { it.status == "PENDING" }
+                        val pendingWithdrawalsCount = allWithdrawals.count { it.status == "PENDING" || it.status == "PROCESSING" }
+                        val openTicketsCount = allTickets.count { it.status != "RESOLVED" }
+                        val pendingTotal = pendingDepositsCount + pendingWithdrawalsCount + openTicketsCount
+
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    controlCenterInitialSection = "OVERVIEW"
+                                    showControlCenter = true
+                                }
+                                .testTag("btn_open_control_center"),
+                            colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                            border = BorderStroke(1.5.dp, appColors.primaryAction),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(appColors.primaryAction.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AdminPanelSettings,
+                                                contentDescription = null,
+                                                tint = appColors.primaryAction,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column {
+                                            Text(
+                                                text = "Admin & Organizer Control Center",
+                                                fontWeight = FontWeight.Black,
+                                                color = appColors.textPrimary,
+                                                fontSize = 15.sp
+                                            )
+                                            Text(
+                                                text = if (isAdmin) {
+                                                    "Full dashboard: Tournaments, Championships, Results, Wallet, Banners & Support"
+                                                } else {
+                                                    "Organizer dashboard: Host Tournaments, Custom Rooms, Rosters & Match Results"
+                                                },
+                                                color = appColors.textSecondary,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = "Open Control Center",
+                                        tint = appColors.primaryAction
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            controlCenterInitialSection = "OVERVIEW"
+                                            showControlCenter = true
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAction),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = if (pendingTotal > 0 && isAdmin) {
+                                                "OPEN DASHBOARD ($pendingTotal PENDING)"
+                                            } else {
+                                                "OPEN CONTROL CENTER"
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { viewModel.showCreateTournamentDialog.value = true },
+                                        border = BorderStroke(1.dp, appColors.primaryAction),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.testTag("btn_host_new_tournament")
+                                    ) {
+                                        Text(
+                                            text = "HOST MATCH",
+                                            fontWeight = FontWeight.Bold,
+                                            color = appColors.primaryAction,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 3: APP THEME & APPEARANCE SELECTION CARD
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("card_theme_settings"),
+                        colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                        border = BorderStroke(1.dp, appColors.border),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Palette,
+                                        contentDescription = null,
+                                        tint = appColors.primaryAction,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "APP THEME & APPEARANCE",
+                                        fontWeight = FontWeight.Black,
+                                        color = appColors.textPrimary,
+                                        fontSize = 12.sp,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                }
+                                Text(
+                                    text = when (currentThemeMode) {
+                                        ThemeMode.LIGHT -> "Light"
+                                        ThemeMode.DARK -> "Dark"
+                                        ThemeMode.SYSTEM -> "System Default"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.primaryAction,
+                                    fontSize = 11.sp
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    ThemeMode.LIGHT to "LIGHT",
+                                    ThemeMode.DARK to "DARK",
+                                    ThemeMode.SYSTEM to "SYSTEM"
+                                ).forEach { (mode, label) ->
+                                    val isSelected = currentThemeMode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isSelected) appColors.primaryAction else appColors.background)
+                                            .border(1.dp, if (isSelected) appColors.primaryAction else appColors.border, RoundedCornerShape(8.dp))
+                                            .clickable { ThemeManager.setThemeMode(mode) }
+                                            .padding(vertical = 8.dp)
+                                            .testTag("theme_option_${label.lowercase()}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (isSelected) Color.White else appColors.textSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 4: PLAYER HUB, TOP PLAYERS, NOTIFICATIONS, FAQ, ABOUT, LEGAL & SUPPORT
+                item {
+                    val announcementCount = userNotifications.count {
+                        it.notificationType.contains("ANNOUNCEMENT", ignoreCase = true) ||
+                            it.notificationType.contains("SYSTEM", ignoreCase = true) ||
+                            it.notificationType.contains("NOTICE", ignoreCase = true)
+                    }
+                    PlayerProfileOptionsCard(
+                        unreadNotificationCount = unreadNotificationCount,
+                        announcementCount = announcementCount,
+                        onOpenStatistics = { showStatsDialog = true },
+                        onOpenLeaderboard = { showLeaderboardDialog = true },
+                        onOpenNotifications = { viewModel.showNotificationCenter.value = true },
+                        onOpenImportantNotice = { showImportantNoticeDialog = true },
+                        onOpenFaq = { showFaqDialog = true },
+                        onOpenAbout = { showAboutDialog = true },
+                        onOpenContact = { showContactDialog = true },
+                        onOpenPrivacyPolicy = { showPrivacyDialog = true },
+                        onOpenTerms = { showTermsDialog = true }
+                    )
+                }
+
+                // SECTION 5: COMMUNITY CHANNELS & CONNECTIONS (Instagram, WhatsApp, Squad Connections)
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                        border = BorderStroke(1.dp, appColors.border),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "OFFICIAL COMMUNITY & CONNECTIONS",
+                                fontWeight = FontWeight.Black,
+                                color = appColors.textPrimary,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Instagram Row
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val igUrl = walletSettings?.instagramUrl?.trim().orEmpty()
+                                        if (igUrl.isNotBlank()) {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(igUrl)))
+                                            }
+                                        } else {
+                                            showContactDialog = true
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp)
+                                    .testTag("btn_profile_instagram"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = appColors.primaryAction, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text("Instagram", fontWeight = FontWeight.Bold, color = appColors.textPrimary, fontSize = 13.sp)
+                                        Text("Follow official Revora tournament highlights & winners", color = appColors.textSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = appColors.textTertiary)
+                            }
+                            HorizontalDivider(color = appColors.divider)
+
+                            // WhatsApp Row
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val waUrl = walletSettings?.whatsappUrl?.trim().orEmpty()
+                                        if (waUrl.isNotBlank()) {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(waUrl)))
+                                            }
+                                        } else {
+                                            showContactDialog = true
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp)
+                                    .testTag("btn_profile_whatsapp"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Groups, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text("WhatsApp Community", fontWeight = FontWeight.Bold, color = appColors.textPrimary, fontSize = 13.sp)
+                                        Text("Instant room updates, scrim schedules & community alerts", color = appColors.textSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = appColors.textTertiary)
+                            }
+                            HorizontalDivider(color = appColors.divider)
+
+                            // Squad & Player Connections Row
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.openTeamChat() }
+                                    .padding(vertical = 10.dp)
+                                    .testTag("btn_profile_connections"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Groups, contentDescription = null, tint = appColors.primaryAction, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text("Squad & Player Connections", fontWeight = FontWeight.Bold, color = appColors.textPrimary, fontSize = 13.sp)
+                                        Text("Manage squad roster, friend requests & team chats", color = appColors.textSecondary, fontSize = 11.sp)
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = appColors.textTertiary)
+                            }
+                        }
+                    }
+                }
+
+                // Standard Player Organizer Accreditation Info
+                if (!isOrganizer) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                            border = BorderStroke(1.dp, appColors.border),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Security, contentDescription = null, tint = appColors.primaryAction, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Organizer Accreditation", fontWeight = FontWeight.Bold, color = appColors.textPrimary, fontSize = 13.sp)
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "To host esports tournaments, create custom rooms, and configure per-kill bounties on Revora, request verified organizer access via Support Desk.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = appColors.textSecondary, fontSize = 11.sp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Logout & Account Deletion Options
+                item {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.logout(context) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
-                            .testTag("btn_host_new_tournament")
+                            .testTag("btn_logout"),
+                        border = BorderStroke(1.dp, appColors.border),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
+                        Icon(Icons.Default.Logout, contentDescription = null, tint = StatusError, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("HOST NEW TOURNAMENT & MATCH SCHEDULE", fontWeight = FontWeight.Black, color = androidx.compose.ui.graphics.Color.White)
+                        Text("LOG OUT OF REVORA", color = StatusError, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
-                }
-            }
-
-            // PROMOTIONAL BANNERS MANAGEMENT (ADMIN & ORGANIZER)
-            if (isOrganizer) {
-                // 0. Promotional Banners Management
-                item {
-                    AdminHomeBannersCard(
-                        banners = allHomeBanners,
-                        tournaments = allTournaments,
-                        onUploadBannerImage = { ctx, uri, onDone ->
-                            viewModel.uploadImageFromUri(ctx, uri, "home_banners", onDone)
-                        },
-                        onCreateBanner = { imageUrl, title, subtitle, prizePoolAc, entryFeeAc, targetTournamentId, displayOrder, isActive ->
-                            viewModel.createHomeBanner(
-                                com.example.data.local.HomeBannerEntity(
-                                    id = UUID.randomUUID().toString(),
-                                    imageUrl = imageUrl,
-                                    title = title,
-                                    subtitle = subtitle,
-                                    prizePoolAc = prizePoolAc,
-                                    entryFeeAc = entryFeeAc,
-                                    targetTournamentId = targetTournamentId,
-                                    displayOrder = displayOrder,
-                                    isActive = isActive
-                                )
-                            )
-                        },
-                        onUpdateBanner = { updated -> viewModel.updateHomeBanner(updated) },
-                        onDeleteBanner = { bannerId -> viewModel.deleteHomeBanner(bannerId) }
-                    )
-                }
-            }
-
-            // ADMIN FINANCIAL SUITE: WALLET SETTINGS, DEPOSITS, WITHDRAWALS & TICKETS
-            if (isAdmin) {
-                // 1. Admin Manual UPI Payment Configuration Card
-                item {
-                    AdminWalletSettingsCard(
-                        settings = walletSettings ?: WalletSettingsEntity(),
-                        onUploadQrImage = { ctx, uri, onDone ->
-                            viewModel.uploadImageFromUri(ctx, uri, "admin_qr", onDone)
-                        },
-                        onSave = { updated -> viewModel.updateWalletSettings(updated) }
-                    )
-                }
-
-                // 2. Admin Manual UPI Deposit Request Management
-                item {
-                    val pendingCount = allDeposits.count { it.status == "PENDING" }
-                    Column {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Payment,
-                                    contentDescription = null,
-                                    tint = FireOrange,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "ADMIN: MANUAL UPI DEPOSITS (${allDeposits.size})",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Black,
-                                        color = FireOrange,
-                                        letterSpacing = 1.sp
-                                    )
-                                )
-                            }
-                            if (pendingCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(StatusWarning.copy(alpha = 0.2f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "$pendingCount PENDING",
-                                        color = StatusWarning,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val depFilters = listOf(
-                                "ALL" to "All (${allDeposits.size})",
-                                "PENDING" to "Pending ($pendingCount)",
-                                "APPROVED" to "Approved (${allDeposits.count { it.status == "APPROVED" }})",
-                                "REJECTED" to "Rejected (${allDeposits.count { it.status == "REJECTED" }})"
-                            )
-                            items(depFilters) { (filterKey, label) ->
-                                val isSelected = depositFilter == filterKey
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { depositFilter = filterKey },
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = FireOrange,
-                                        selectedLabelColor = androidx.compose.ui.graphics.Color.White,
-                                        containerColor = appColors.cardElevated,
-                                        labelColor = appColors.textSecondary
-                                    ),
-                                    border = BorderStroke(1.dp, if (isSelected) FireOrange else appColors.border),
-                                    modifier = Modifier.testTag("chip_dep_filter_${filterKey.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val filteredDeposits = when (depositFilter) {
-                    "PENDING" -> allDeposits.filter { it.status == "PENDING" }
-                    "APPROVED" -> allDeposits.filter { it.status == "APPROVED" }
-                    "REJECTED" -> allDeposits.filter { it.status == "REJECTED" }
-                    else -> allDeposits
-                }
-
-                if (filteredDeposits.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = appColors.cardElevated),
-                            border = BorderStroke(1.dp, appColors.border)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "No deposit requests in this category.",
-                                    color = appColors.textSecondary,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    items(filteredDeposits) { dep ->
-                        AdminDepositRequestCard(
-                            deposit = dep,
-                            onApprove = { viewModel.approveDeposit(dep.id) },
-                            onReject = { depositToReject = dep }
-                        )
-                    }
-                }
-
-                // 3. Admin Manual Withdrawal Request Management
-                item {
-                    val activeWthCount = allWithdrawals.count { it.status == "PENDING" || it.status == "PROCESSING" }
-                    Column {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountBalanceWallet,
-                                    contentDescription = null,
-                                    tint = ElectricCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "ADMIN: MANUAL WITHDRAWALS (${allWithdrawals.size})",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Black,
-                                        color = ElectricCyan,
-                                        letterSpacing = 1.sp
-                                    )
-                                )
-                            }
-                            if (activeWthCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(ElectricCyan.copy(alpha = 0.2f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "$activeWthCount ACTIVE",
-                                        color = ElectricCyan,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val wthFilters = listOf(
-                                "ALL" to "All (${allWithdrawals.size})",
-                                "PENDING" to "Pending (${allWithdrawals.count { it.status == "PENDING" }})",
-                                "PROCESSING" to "Processing (${allWithdrawals.count { it.status == "PROCESSING" }})",
-                                "COMPLETED" to "Completed (${allWithdrawals.count { it.status == "COMPLETED" }})",
-                                "REJECTED" to "Rejected (${allWithdrawals.count { it.status == "REJECTED" }})"
-                            )
-                            items(wthFilters) { (filterKey, label) ->
-                                val isSelected = withdrawalFilter == filterKey
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { withdrawalFilter = filterKey },
-                                    label = {
-                                        Text(
-                                            text = label,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = ElectricCyan,
-                                        selectedLabelColor = VoidBlack,
-                                        containerColor = appColors.cardElevated,
-                                        labelColor = appColors.textSecondary
-                                    ),
-                                    border = BorderStroke(1.dp, if (isSelected) ElectricCyan else appColors.border),
-                                    modifier = Modifier.testTag("chip_wth_filter_${filterKey.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val filteredWithdrawals = when (withdrawalFilter) {
-                    "PENDING" -> allWithdrawals.filter { it.status == "PENDING" }
-                    "PROCESSING" -> allWithdrawals.filter { it.status == "PROCESSING" }
-                    "COMPLETED" -> allWithdrawals.filter { it.status == "COMPLETED" }
-                    "REJECTED" -> allWithdrawals.filter { it.status == "REJECTED" }
-                    else -> allWithdrawals
-                }
-
-                if (filteredWithdrawals.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = appColors.cardElevated),
-                            border = BorderStroke(1.dp, appColors.border)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "No withdrawal requests in this category.",
-                                    color = appColors.textSecondary,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    items(filteredWithdrawals) { wth ->
-                        AdminWithdrawalRequestCard(
-                            withdrawal = wth,
-                            onMarkProcessing = { viewModel.markWithdrawalProcessing(wth.id) },
-                            onCompletePayout = { withdrawalToComplete = wth },
-                            onReject = { withdrawalToReject = wth }
-                        )
-                    }
-                }
-
-                // 4. Administrator: Support Tickets
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "ADMINISTRATOR: SUPPORT TICKETS (${allTickets.size})",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Black,
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { showDeleteAccountDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .testTag("btn_request_account_deletion"),
+                        border = BorderStroke(1.dp, StatusError.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "DELETE ACCOUNT & PERSONAL DATA",
                             color = StatusError,
-                            letterSpacing = 1.sp
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp
                         )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-
-                items(allTickets) { ticket ->
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = appColors.card),
-                        border = BorderStroke(1.dp, appColors.border)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAboutDialog = true }
+                            .testTag("card_revora_version_info"),
+                        colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                        border = BorderStroke(1.dp, appColors.border),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text(text = "${ticket.userName} • ${ticket.category}", fontWeight = FontWeight.Bold, color = appColors.textPrimary, fontSize = 12.sp)
-                                Text(text = ticket.title, color = appColors.textSecondary, fontSize = 11.sp)
+                                Text(
+                                    text = "APPLICATION VERSION",
+                                    color = appColors.textTertiary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.6.sp
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Revora v1.2.3",
+                                    color = appColors.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-
-                            if (ticket.status != "RESOLVED") {
-                                Button(
-                                    onClick = { viewModel.updateTicketStatus(ticket.id, "RESOLVED") },
-                                    colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text("RESOLVE", fontWeight = FontWeight.Bold, color = VoidBlack, fontSize = 10.sp)
-                                }
-                            } else {
-                                Text(text = "RESOLVED", color = StatusSuccess, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(appColors.primaryAction.copy(alpha = 0.15f))
+                                    .border(1.dp, appColors.primaryAction.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "v1.2.3 STABLE",
+                                    color = appColors.primaryAction,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black
+                                )
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(30.dp))
                 }
             }
+        }
 
-            // Standard Player Organizer Accreditation Info
-            if (!isOrganizer) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = appColors.cardElevated),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Security, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Organizer Accreditation", fontWeight = FontWeight.Bold, color = appColors.textPrimary, fontSize = 13.sp)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "To host Free Fire tournaments, create custom rooms, and configure per-kill bounties on Revora, request verified organizer access via Support Desk.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = appColors.textSecondary, fontSize = 11.sp)
+        // Player Hub & Platform Option Dialogs
+        if (showStatsDialog) {
+            PlayerStatisticsDialog(
+                user = user,
+                stats = realStats,
+                onDismiss = { showStatsDialog = false }
+            )
+        }
+        if (showLeaderboardDialog) {
+            LeaderboardDialog(
+                results = allResults,
+                tournaments = allTournaments,
+                onDismiss = { showLeaderboardDialog = false },
+                tierConfigs = rankTierConfigs
+            )
+        }
+        if (showImportantNoticeDialog) {
+            ImportantNoticesDialog(
+                notifications = userNotifications,
+                onDismiss = { showImportantNoticeDialog = false }
+            )
+        }
+        if (showFaqDialog) {
+            RevoraFaqDialog(onDismiss = { showFaqDialog = false })
+        }
+        if (showAboutDialog) {
+            AboutRevoraDialog(onDismiss = { showAboutDialog = false })
+        }
+        if (showContactDialog) {
+            ContactAndSocialDialog(
+                walletSettings = walletSettings,
+                onOpenSupportDesk = { viewModel.openSupportDesk() },
+                onDismiss = { showContactDialog = false }
+            )
+        }
+        if (showPrivacyDialog) {
+            PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
+        }
+        if (showTermsDialog) {
+            TermsAndConditionsDialog(onDismiss = { showTermsDialog = false })
+        }
+        inspectedSquadForDetails?.let { squad ->
+            val squadRoster = remember(allTeamMembers, squad.id) {
+                allTeamMembers.filter { it.teamId == squad.id }
+            }
+            val allJoinRequests by viewModel.teamJoinRequests.collectAsState()
+            val pendingForSquad = remember(allJoinRequests, squad.id) {
+                allJoinRequests.filter { it.teamId == squad.id && it.status.equals("PENDING", ignoreCase = true) }
+            }
+            com.example.ui.components.RevoraSquadDetailsDialog(
+                team = squad,
+                members = squadRoster,
+                currentUser = user,
+                isLoadingMembers = isLoadingSquadDetails,
+                isUploadingImage = isUploadingImage,
+                pendingJoinRequests = pendingForSquad,
+                onRefreshMembers = { viewModel.refreshSquadDetails(squad.id) },
+                onUploadCroppedLogo = { bitmap, onDone ->
+                    viewModel.uploadAndSaveCroppedSquadLogo(squad.id, bitmap, onDone)
+                },
+                onRemoveLogo = { onDone ->
+                    viewModel.removeSquadLogo(squad.id, onDone)
+                },
+                onUpdateDescription = { desc ->
+                    viewModel.updateSquadDescription(squad.id, desc)
+                },
+                onRespondJoinRequest = { reqId, accept ->
+                    viewModel.respondTeamJoinRequest(reqId, accept)
+                },
+                onSetViceCaptain = { memberUserId, _, promote ->
+                    viewModel.setSquadViceCaptain(squad.id, memberUserId, promote)
+                },
+                onSetViceCaptainReviewPermission = { canReview ->
+                    viewModel.setViceCaptainReviewPermission(squad.id, canReview)
+                },
+                onRemoveMember = { member ->
+                    viewModel.removeTeammate(member.id)
+                },
+                onInitiateLeadershipTransfer = { targetUserId, targetIgn ->
+                    viewModel.initiateSquadLeadershipTransfer(squad.id, targetUserId, targetIgn)
+                },
+                onConfirmLeadershipTransfer = { accept ->
+                    viewModel.respondSquadLeadershipTransfer(squad.id, accept, "VICE_CAPTAIN")
+                },
+                onOpenMemberProfile = { memberUserId, memberIgn ->
+                    viewModel.openPublicPlayerProfile(memberUserId.ifBlank { memberIgn }, memberIgn)
+                },
+                onOpenSquadChat = { teamId ->
+                    viewModel.closeSquadDetails()
+                    viewModel.openSquadConversation(teamId)
+                },
+                onDismiss = { viewModel.closeSquadDetails() }
+            )
+        }
+        if (inspectedPublicProfileUserId != null) {
+            val remoteFriendRequests by viewModel.friendRequests.collectAsState()
+            val blockedByMeMap by com.example.data.remote.SupabaseConfig.blockedUsersByMe.collectAsState()
+            val blockedByPeerSet by com.example.data.remote.SupabaseConfig.usersWhoBlockedMe.collectAsState()
+            val profileTargetId = inspectedPublicProfile?.id.orEmpty().ifBlank { inspectedPublicProfileUserId.orEmpty() }
+            val profileTargetIgn = inspectedPublicProfile?.freeFireIgn.orEmpty().ifBlank { inspectedPublicProfile?.username.orEmpty() }
+            val profileRelationship = remember(
+                user.id,
+                user.freeFireIgn,
+                profileTargetId,
+                profileTargetIgn,
+                remoteFriendRequests,
+                blockedByMeMap,
+                blockedByPeerSet
+            ) {
+                viewModel.resolveFriendRelationship(profileTargetId, profileTargetIgn)
+            }
+            com.example.ui.components.PublicPlayerProfileDialog(
+                user = inspectedPublicProfile,
+                isLoading = isLoadingPublicProfile,
+                errorMessage = publicProfileError,
+                currentUserId = user.id,
+                currentUserIgn = user.freeFireIgn,
+                relationshipStatus = profileRelationship,
+                onRetry = { viewModel.retryLoadPublicPlayerProfile() },
+                onOpenSquadDetails = { squadNameOrId ->
+                    viewModel.closePublicPlayerProfile()
+                    viewModel.openSquadDetails(squadNameOrId)
+                },
+                onDirectMessage = { peerIgn, peerUserId ->
+                    viewModel.closePublicPlayerProfile()
+                    viewModel.openPersonalConversation(peerIgn, peerUserId)
+                },
+                onSendFriendRequest = { targetUserId ->
+                    viewModel.sendFriendRequest(targetUserId)
+                },
+                onAcceptFriendRequest = { targetKey ->
+                    val matchingReq = remoteFriendRequests.firstOrNull { req ->
+                        req.status.equals("PENDING", ignoreCase = true) && (
+                            req.effectiveSenderId.equals(targetKey, ignoreCase = true) ||
+                                req.senderIgn.equals(targetKey, ignoreCase = true) ||
+                                req.effectiveSenderId.equals(profileTargetId, ignoreCase = true) ||
+                                req.senderIgn.equals(profileTargetIgn, ignoreCase = true)
                             )
+                    }
+                    if (matchingReq != null) {
+                        viewModel.respondFriendRequest(matchingReq.id, accept = true)
+                    }
+                },
+                onRejectFriendRequest = { targetKey ->
+                    val matchingReq = remoteFriendRequests.firstOrNull { req ->
+                        req.status.equals("PENDING", ignoreCase = true) && (
+                            req.effectiveSenderId.equals(targetKey, ignoreCase = true) ||
+                                req.senderIgn.equals(targetKey, ignoreCase = true) ||
+                                req.effectiveSenderId.equals(profileTargetId, ignoreCase = true) ||
+                                req.senderIgn.equals(profileTargetIgn, ignoreCase = true)
+                            )
+                    }
+                    if (matchingReq != null) {
+                        viewModel.respondFriendRequest(matchingReq.id, accept = false)
+                    }
+                },
+                onCancelFriendRequest = { targetKey ->
+                    val matchingReq = remoteFriendRequests.firstOrNull { req ->
+                        req.status.equals("PENDING", ignoreCase = true) && (
+                            req.effectiveRecipientId.equals(targetKey, ignoreCase = true) ||
+                                req.recipientIgn.equals(targetKey, ignoreCase = true) ||
+                                req.effectiveRecipientId.equals(profileTargetId, ignoreCase = true) ||
+                                req.recipientIgn.equals(profileTargetIgn, ignoreCase = true)
+                            )
+                    }
+                    if (matchingReq != null) {
+                        viewModel.cancelFriendRequest(matchingReq.id)
+                    }
+                },
+                onBlockUser = { targetId, targetIgn ->
+                    viewModel.blockUser(targetId, targetIgn)
+                },
+                onUnblockUser = { targetId, targetIgn ->
+                    viewModel.unblockUser(targetId, targetIgn)
+                },
+                onToggleMuteConversation = { targetId, targetIgn, muted ->
+                    viewModel.toggleDirectPeerMute(targetId, targetIgn, muted, context)
+                },
+                onDismiss = { viewModel.closePublicPlayerProfile() }
+            )
+        }
+        if (showDeleteAccountDialog) {
+            Dialog(onDismissRequest = { showDeleteAccountDialog = false }) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth(0.94f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, appColors.border, RoundedCornerShape(16.dp))
+                        .testTag("dialog_delete_account"),
+                    color = appColors.surface
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "DELETE ACCOUNT & DATA",
+                            fontWeight = FontWeight.Black,
+                            color = StatusError,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "Submitting this request initiates permanent deletion of your Revora account profile, personal identity data, and saved device tokens. Any active session will be signed out immediately.",
+                            color = appColors.textSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                        OutlinedTextField(
+                            value = deleteAccountReason,
+                            onValueChange = { deleteAccountReason = it },
+                            label = { Text("Reason for deletion (Optional)") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("input_delete_account_reason"),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = StatusError,
+                                unfocusedBorderColor = appColors.border,
+                                focusedTextColor = appColors.textPrimary,
+                                unfocusedTextColor = appColors.textPrimary
+                            )
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showDeleteAccountDialog = false },
+                                modifier = Modifier.weight(1f),
+                                border = BorderStroke(1.dp, appColors.border)
+                            ) {
+                                Text("CANCEL", color = appColors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                            Button(
+                                onClick = {
+                                    showDeleteAccountDialog = false
+                                    viewModel.requestAccountDeletion(
+                                        reason = deleteAccountReason,
+                                        context = context
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("btn_confirm_account_deletion"),
+                                colors = ButtonDefaults.buttonColors(containerColor = StatusError)
+                            ) {
+                                Text("CONFIRM DELETE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
-            }
-
-            // Logout Option
-            item {
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = { viewModel.logout() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .testTag("btn_logout"),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(Icons.Default.Logout, contentDescription = null, tint = StatusError, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("LOG OUT OF REVORA", color = StatusError, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
-                Spacer(modifier = Modifier.height(30.dp))
             }
         }
     }
 
-    // Modal: Edit Gaming Profile
+    // Full-Screen: Edit Gaming Profile (Including Real Player DP Upload, Sections, and Field Validation)
     if (showEditProfileDialog && currentUser != null) {
         val user = currentUser!!
+        val isUploadingAvatar by viewModel.isUploadingImage.collectAsState()
         var ign by remember { mutableStateOf(user.freeFireIgn) }
         var uid by remember { mutableStateOf(user.freeFireUid) }
         var mode by remember { mutableStateOf(user.preferredMode) }
         var team by remember { mutableStateOf(user.teamName) }
+        var mobile by remember { mutableStateOf(user.mobileNumber) }
+        var avatarUrl by remember { mutableStateOf(user.avatarUrl) }
+        var bioText by remember {
+            mutableStateOf(
+                com.example.data.remote.SupabaseConfig.getUserBio(user.id, user.freeFireIgn)
+            )
+        }
+        var validationError by remember { mutableStateOf("") }
 
-        Dialog(onDismissRequest = { showEditProfileDialog = false }) {
+        var pendingDialogCropUri by remember { mutableStateOf<Uri?>(null) }
+        val avatarPickerLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.PickVisualMedia()
+        ) { pickedUri: Uri? ->
+            if (pickedUri != null) {
+                pendingDialogCropUri = pickedUri
+            }
+        }
+
+        pendingDialogCropUri?.let { cropUri ->
+            com.example.ui.components.AvatarCropPreviewDialog(
+                uri = cropUri,
+                isUploading = isUploadingAvatar,
+                onConfirmCropAndUpload = { croppedBitmap ->
+                    viewModel.uploadAndSaveCroppedProfileAvatar(croppedBitmap) { success, uploadedUrl ->
+                        if (success && uploadedUrl.isNotBlank()) {
+                            avatarUrl = uploadedUrl
+                        }
+                        pendingDialogCropUri = null
+                    }
+                },
+                onDismiss = { pendingDialogCropUri = null }
+            )
+        }
+
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth(0.95f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, appColors.border, RoundedCornerShape(16.dp)),
-                color = appColors.surface
+                    .fillMaxSize()
+                    .imePadding(),
+                color = appColors.background
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(text = "UPDATE GAMING PROFILE", fontWeight = FontWeight.Black, color = appColors.textPrimary, style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = ign,
-                        onValueChange = { ign = it },
-                        label = { Text("Free Fire IGN") },
-                        modifier = Modifier.fillMaxWidth().testTag("input_edit_ign"),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FireOrange, unfocusedBorderColor = appColors.border, focusedTextColor = appColors.textPrimary, unfocusedTextColor = appColors.textPrimary)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = uid,
-                        onValueChange = { uid = it },
-                        label = { Text("Free Fire UID") },
-                        modifier = Modifier.fillMaxWidth().testTag("input_edit_uid"),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FireOrange, unfocusedBorderColor = appColors.border, focusedTextColor = appColors.textPrimary, unfocusedTextColor = appColors.textPrimary)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = team,
-                        onValueChange = { team = it },
-                        label = { Text("Squad / Team Name") },
-                        modifier = Modifier.fillMaxWidth().testTag("input_edit_team"),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FireOrange, unfocusedBorderColor = appColors.border, focusedTextColor = appColors.textPrimary, unfocusedTextColor = appColors.textPrimary)
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { showEditProfileDialog = false }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = appColors.cardElevated)) {
-                            Text("CANCEL", color = appColors.textSecondary)
-                        }
-                        Button(
-                            onClick = {
-                                viewModel.updateProfile(ign, uid, mode, team)
-                                showEditProfileDialog = false
-                            },
-                            modifier = Modifier.weight(1f).testTag("btn_save_profile"),
-                            colors = ButtonDefaults.buttonColors(containerColor = FireOrange)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Header Bar
+                    Surface(
+                        color = appColors.surface,
+                        border = BorderStroke(0.5.dp, appColors.divider),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("SAVE", fontWeight = FontWeight.Black, color = androidx.compose.ui.graphics.Color.White)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { showEditProfileDialog = false },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Cancel",
+                                        tint = appColors.textPrimary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Edit Gaming Profile",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Black,
+                                        color = appColors.textPrimary,
+                                        fontSize = 17.sp
+                                    )
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    if (ign.isBlank()) {
+                                        validationError = "In-game name (IGN) cannot be empty."
+                                        return@Button
+                                    }
+                                    validationError = ""
+                                    com.example.data.remote.SupabaseConfig.registerUserBio(
+                                        userId = user.id,
+                                        ign = ign.trim(),
+                                        bio = bioText.trim(),
+                                        context = context
+                                    )
+                                    viewModel.updateProfile(
+                                        ign = ign.trim(),
+                                        uid = uid.trim(),
+                                        mode = mode.trim(),
+                                        team = team.trim(),
+                                        mobileNumber = mobile.trim(),
+                                        avatarUrl = avatarUrl.trim(),
+                                        bio = bioText.trim()
+                                    )
+                                    showEditProfileDialog = false
+                                },
+                                enabled = !isUploadingAvatar,
+                                colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAction),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("btn_save_profile")
+                            ) {
+                                Text(
+                                    text = if (isUploadingAvatar) "SAVING..." else "SAVE",
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
+                    }
+
+                    // Content Scroll
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        if (validationError.isNotBlank()) {
+                            Surface(
+                                color = StatusError.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, StatusError.copy(alpha = 0.4f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = validationError,
+                                    color = StatusError,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+
+                        // SECTION 1: Profile Picture (DP)
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                            border = BorderStroke(1.dp, appColors.border),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "PROFILE PICTURE (DP)",
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.primaryAction,
+                                    fontSize = 12.sp
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    RevoraAvatarImage(
+                                        rawAvatarUrl = avatarUrl,
+                                        ignOrName = ign.ifBlank { user.fullName },
+                                        userId = user.id,
+                                        sizeDp = 64.dp,
+                                        fontSize = 20.sp,
+                                        borderColor = appColors.primaryAction
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Upload custom avatar",
+                                            fontWeight = FontWeight.Bold,
+                                            color = appColors.textPrimary,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = "Displayed across Global Chat, Squads, and Public Profiles. Auto-compressed.",
+                                            color = appColors.textSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        OutlinedButton(
+                                            onClick = {
+                                                avatarPickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            },
+                                            enabled = !isUploadingAvatar,
+                                            border = BorderStroke(1.dp, appColors.primaryAction),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.testTag("btn_upload_profile_dp")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PhotoCamera,
+                                                contentDescription = null,
+                                                tint = appColors.primaryAction,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isUploadingAvatar) "UPLOADING..." else "CHANGE PHOTO",
+                                                color = appColors.primaryAction,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = avatarUrl,
+                                    onValueChange = { avatarUrl = it },
+                                    label = { Text("Profile Picture URL (Optional)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("input_edit_avatar_url"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = appColors.primaryAction,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    )
+                                )
+                            }
+                        }
+
+                        // SECTION 2: Gaming Identity
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                            border = BorderStroke(1.dp, appColors.border),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "GAMING IDENTITY",
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.primaryAction,
+                                    fontSize = 12.sp
+                                )
+
+                                OutlinedTextField(
+                                    value = ign,
+                                    onValueChange = {
+                                        ign = it
+                                        validationError = ""
+                                    },
+                                    label = { Text("Player In-Game Name (IGN) *") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("input_edit_ign"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = appColors.primaryAction,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    )
+                                )
+
+                                OutlinedTextField(
+                                    value = uid,
+                                    onValueChange = { uid = it },
+                                    label = { Text("Player Game UID (Numeric)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("input_edit_uid"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = appColors.primaryAction,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    )
+                                )
+
+                                OutlinedTextField(
+                                    value = mode,
+                                    onValueChange = { mode = it },
+                                    label = { Text("Preferred Match Mode (e.g. BR Squad, CS Ranked)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("input_edit_mode"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = appColors.primaryAction,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    )
+                                )
+
+                                OutlinedTextField(
+                                    value = bioText,
+                                    onValueChange = { if (it.length <= 300) bioText = it },
+                                    label = { Text("Player Bio / About Me (Max 300 chars)") },
+                                    minLines = 2,
+                                    maxLines = 5,
+                                    modifier = Modifier.fillMaxWidth().testTag("input_edit_bio"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = appColors.primaryAction,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    )
+                                )
+                            }
+                        }
+
+                        // SECTION 3: Squad & Contact Details
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                            border = BorderStroke(1.dp, appColors.border),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "SQUAD & CONTACT",
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.primaryAction,
+                                    fontSize = 12.sp
+                                )
+
+                                OutlinedTextField(
+                                    value = team,
+                                    onValueChange = { team = it },
+                                    label = { Text("Squad / Team Name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("input_edit_team"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = appColors.primaryAction,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    )
+                                )
+
+                                OutlinedTextField(
+                                    value = mobile,
+                                    onValueChange = { mobile = it },
+                                    label = { Text("Contact Mobile Number (Private - Never Shared)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().testTag("input_edit_mobile"),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = appColors.primaryAction,
+                                        unfocusedBorderColor = appColors.border,
+                                        focusedTextColor = appColors.textPrimary,
+                                        unfocusedTextColor = appColors.textPrimary
+                                    )
+                                )
+                            }
+                        }
+
+                        // Role notice (Read-only for safety)
+                        Text(
+                            text = "Note: Security role (${user.role}) is managed directly by Revora Administration and cannot be altered here.",
+                            color = appColors.textSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                     }
                 }
             }
         }
     }
 
-    // Modal: Custom Room Management for Tournament Matches (Section 4)
-    selectedTournamentForRoomMgmt?.let { tour ->
+    // Modal: Custom Room Management for Tournament Matches
+    val canManageRooms = currentUser?.let {
+        it.role == "ADMIN" || it.role == "SUPER_ADMIN" || it.role == "ORGANIZER"
+    } == true
+    if (!canManageRooms && selectedTournamentForRoomMgmt != null) {
+        selectedTournamentForRoomMgmt = null
+    }
+    selectedTournamentForRoomMgmt?.takeIf { canManageRooms }?.let { tour ->
         val matches = allMatches.filter { it.tournamentId == tour.id }
-        var selectedMatchId by remember { mutableStateOf(matches.firstOrNull()?.id ?: "") }
+        var selectedMatchId by remember(tour.id) { mutableStateOf(matches.firstOrNull()?.id ?: "") }
         val activeMatch = matches.firstOrNull { it.id == selectedMatchId } ?: matches.firstOrNull()
+        val isTrustedOwnerOrAdmin = currentUser?.let {
+            it.role == "ADMIN" || it.role == "SUPER_ADMIN" || (it.id.isNotBlank() && tour.organizerId == it.id)
+        } == true
 
-        var roomId by remember { mutableStateOf(activeMatch?.roomId ?: tour.roomId ?: "") }
-        var roomPass by remember { mutableStateOf(activeMatch?.roomPassword ?: tour.roomPassword ?: "") }
-        var isPublished by remember { mutableStateOf(activeMatch?.isRoomPublished ?: tour.roomReleased) }
+        var serverRoomId by remember(tour.id) {
+            mutableStateOf(if (isTrustedOwnerOrAdmin) tour.roomId.orEmpty() else "")
+        }
+        var serverRoomPass by remember(tour.id) {
+            mutableStateOf(if (isTrustedOwnerOrAdmin) tour.roomPassword.orEmpty() else "")
+        }
+        var serverRoomReleased by remember(tour.id) { mutableStateOf(tour.roomReleased) }
+
+        var roomId by remember(tour.id) {
+            mutableStateOf(
+                if (isTrustedOwnerOrAdmin) {
+                    activeMatch?.roomId?.takeIf { it.isNotBlank() } ?: tour.roomId ?: ""
+                } else {
+                    ""
+                }
+            )
+        }
+        var roomPass by remember(tour.id) {
+            mutableStateOf(
+                if (isTrustedOwnerOrAdmin) {
+                    activeMatch?.roomPassword?.takeIf { it.isNotBlank() } ?: tour.roomPassword ?: ""
+                } else {
+                    ""
+                }
+            )
+        }
+        var isPublished by remember(tour.id) {
+            mutableStateOf(if (isTrustedOwnerOrAdmin) (activeMatch?.isRoomPublished ?: tour.roomReleased) else false)
+        }
+        var hasUserEdited by remember(tour.id) { mutableStateOf(false) }
+        var prefillNotice by remember(tour.id) { mutableStateOf("") }
+
+        LaunchedEffect(tour.id) {
+            viewModel.loadRoomCredentialsForManagement(
+                tournamentId = tour.id,
+                onUnavailable = { msg ->
+                    if (!hasUserEdited && !isTrustedOwnerOrAdmin) {
+                        serverRoomId = ""
+                        serverRoomPass = ""
+                        roomId = ""
+                        roomPass = ""
+                        isPublished = false
+                    }
+                    if (currentUser?.role == "ORGANIZER") {
+                        prefillNotice = msg
+                    }
+                },
+                onLoaded = { fetchedId, fetchedPass, fetchedReleased ->
+                    prefillNotice = ""
+                    serverRoomId = fetchedId
+                    serverRoomPass = fetchedPass
+                    serverRoomReleased = fetchedReleased
+                    if (!hasUserEdited) {
+                        val matchRoomId = activeMatch?.roomId?.takeIf { it.isNotBlank() }
+                        val matchRoomPass = activeMatch?.roomPassword?.takeIf { it.isNotBlank() }
+                        roomId = matchRoomId ?: fetchedId
+                        roomPass = matchRoomPass ?: fetchedPass
+                        isPublished = if (activeMatch?.isRoomPublished == true) true else fetchedReleased
+                    }
+                }
+            )
+        }
+
+        LaunchedEffect(activeMatch?.id, activeMatch?.roomId, activeMatch?.roomPassword, activeMatch?.isRoomPublished) {
+            if (!hasUserEdited && activeMatch != null && (isTrustedOwnerOrAdmin || serverRoomId.isNotBlank())) {
+                val mRoomId = activeMatch.roomId?.takeIf { it.isNotBlank() }
+                val mRoomPass = activeMatch.roomPassword?.takeIf { it.isNotBlank() }
+                if (mRoomId != null) {
+                    roomId = mRoomId
+                    roomPass = mRoomPass ?: serverRoomPass
+                    isPublished = activeMatch.isRoomPublished || serverRoomReleased
+                }
+            }
+        }
 
         Dialog(onDismissRequest = { selectedTournamentForRoomMgmt = null }) {
             Surface(
@@ -1010,11 +2030,19 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                         color = appColors.textPrimary,
                         style = MaterialTheme.typography.titleMedium
                     )
-                    Text(text = tour.name, color = FireOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(text = tour.name, color = appColors.primaryAction, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+
+                    if (prefillNotice.isNotBlank() && roomId.isBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = prefillNotice,
+                            color = appColors.textSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Match Selector if multiple matches exist
                     if (matches.size > 1) {
                         Text(text = "Select Match to Configure:", color = appColors.textSecondary, fontSize = 11.sp)
                         Spacer(modifier = Modifier.height(4.dp))
@@ -1025,12 +2053,13 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(if (isSelected) FireOrange else appColors.cardElevated)
+                                        .background(if (isSelected) appColors.primaryAction else appColors.cardElevated)
                                         .clickable {
                                             selectedMatchId = m.id
-                                            roomId = m.roomId ?: ""
-                                            roomPass = m.roomPassword ?: ""
-                                            isPublished = m.isRoomPublished
+                                            roomId = m.roomId?.takeIf { it.isNotBlank() } ?: serverRoomId
+                                            roomPass = m.roomPassword?.takeIf { it.isNotBlank() } ?: serverRoomPass
+                                            isPublished = if (m.isRoomPublished) true else serverRoomReleased
+                                            hasUserEdited = false
                                         }
                                         .padding(vertical = 6.dp),
                                     contentAlignment = Alignment.Center
@@ -1039,7 +2068,7 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                         text = "M#${m.matchNumber}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) androidx.compose.ui.graphics.Color.White else appColors.textSecondary
+                                        color = if (isSelected) Color.White else appColors.textSecondary
                                     )
                                 }
                             }
@@ -1049,20 +2078,26 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
 
                     OutlinedTextField(
                         value = roomId,
-                        onValueChange = { roomId = it },
-                        label = { Text("Free Fire Custom Room ID") },
+                        onValueChange = {
+                            roomId = it
+                            hasUserEdited = true
+                        },
+                        label = { Text("Custom Room ID") },
                         modifier = Modifier.fillMaxWidth().testTag("input_manage_room_id"),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FireOrange, unfocusedBorderColor = appColors.border, focusedTextColor = appColors.textPrimary, unfocusedTextColor = appColors.textPrimary)
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = appColors.primaryAction, unfocusedBorderColor = appColors.border, focusedTextColor = appColors.textPrimary, unfocusedTextColor = appColors.textPrimary)
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
                     OutlinedTextField(
                         value = roomPass,
-                        onValueChange = { roomPass = it },
+                        onValueChange = {
+                            roomPass = it
+                            hasUserEdited = true
+                        },
                         label = { Text("Custom Room Password") },
                         modifier = Modifier.fillMaxWidth().testTag("input_manage_room_pass"),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FireOrange, unfocusedBorderColor = appColors.border, focusedTextColor = appColors.textPrimary, unfocusedTextColor = appColors.textPrimary)
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = appColors.primaryAction, unfocusedBorderColor = appColors.border, focusedTextColor = appColors.textPrimary, unfocusedTextColor = appColors.textPrimary)
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -1078,8 +2113,11 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                         }
                         Switch(
                             checked = isPublished,
-                            onCheckedChange = { isPublished = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = androidx.compose.ui.graphics.Color.White, checkedTrackColor = FireOrange)
+                            onCheckedChange = {
+                                isPublished = it
+                                hasUserEdited = true
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = appColors.primaryAction)
                         )
                     }
 
@@ -1098,16 +2136,20 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                         roomId = roomId,
                                         roomPassword = roomPass,
                                         isPublished = isPublished,
-                                        status = if (isPublished) "READY" else "CREATED"
+                                        status = if (isPublished) "READY" else "PENDING"
                                     )
                                 }
-                                viewModel.publishRoom(tour.id, roomId, roomPass)
+                                if (isPublished) {
+                                    viewModel.publishRoom(tour.id, roomId, roomPass)
+                                } else {
+                                    viewModel.saveRoomDraft(tour.id, roomId, roomPass)
+                                }
                                 selectedTournamentForRoomMgmt = null
                             },
                             modifier = Modifier.weight(1f).testTag("btn_save_room_credentials"),
-                            colors = ButtonDefaults.buttonColors(containerColor = FireOrange)
+                            colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAction)
                         ) {
-                            Text("SAVE ROOM", fontWeight = FontWeight.Black, color = androidx.compose.ui.graphics.Color.White)
+                            Text("SAVE ROOM", fontWeight = FontWeight.Black, color = Color.White)
                         }
                     }
                 }
@@ -1125,69 +2167,80 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
     }
 
     depositToReject?.let { dep ->
-            RejectDepositDialog(
-                deposit = dep,
-                onDismiss = { depositToReject = null },
-                onConfirm = { reason ->
-                    viewModel.rejectDeposit(dep.id, reason)
-                    depositToReject = null
-                }
-            )
-        }
+        RejectDepositDialog(
+            deposit = dep,
+            onDismiss = { depositToReject = null },
+            onConfirm = { reason ->
+                viewModel.rejectDeposit(dep.id, reason)
+                depositToReject = null
+            }
+        )
+    }
 
-        withdrawalToComplete?.let { wth ->
-            CompletePayoutDialog(
-                withdrawal = wth,
-                onDismiss = { withdrawalToComplete = null },
-                onConfirm = { payoutUtr ->
-                    viewModel.completeWithdrawalPayout(wth.id, payoutUtr)
-                    withdrawalToComplete = null
+    withdrawalToComplete?.let { wth ->
+        CompletePayoutDialog(
+            withdrawal = wth,
+            onDismiss = { withdrawalToComplete = null },
+            onConfirmWithResult = { payoutUtr, onDone ->
+                viewModel.completeWithdrawalPayout(wth.id, payoutUtr) { success, msg ->
+                    onDone(success, msg)
+                    if (success) {
+                        withdrawalToComplete = null
+                    }
                 }
-            )
-        }
+            }
+        )
+    }
 
-        withdrawalToReject?.let { wth ->
-            RejectWithdrawalDialog(
-                withdrawal = wth,
-                onDismiss = { withdrawalToReject = null },
-                onConfirm = { reason ->
-                    viewModel.rejectWithdrawal(wth.id, reason)
-                    withdrawalToReject = null
+    withdrawalToReject?.let { wth ->
+        RejectWithdrawalDialog(
+            withdrawal = wth,
+            onDismiss = { withdrawalToReject = null },
+            onConfirmWithResult = { reason, onDone ->
+                viewModel.rejectWithdrawal(wth.id, reason) { success, msg ->
+                    onDone(success, msg)
+                    if (success) {
+                        withdrawalToReject = null
+                    }
                 }
-            )
-        }
+            }
+        )
+    }
 
-        tournamentToCancel?.let { tour ->
-            CancelTournamentDialog(
-                tournament = tour,
-                onDismiss = { tournamentToCancel = null },
-                onConfirm = { reason ->
-                    viewModel.cancelTournament(tour.id, reason) { _, _ ->
+    tournamentToCancel?.let { tour ->
+        CancelTournamentDialog(
+            tournament = tour,
+            onDismiss = { tournamentToCancel = null },
+            onConfirmWithResult = { reason, onDone ->
+                viewModel.cancelTournament(tour.id, reason) { success, msg ->
+                    onDone(success, msg)
+                    if (success) {
                         tournamentToCancel = null
                     }
                 }
-            )
-        }
+            }
+        )
+    }
 
-        matchToCancel?.let { match ->
-            CancelMatchDialog(
-                match = match,
-                onDismiss = { matchToCancel = null },
-                onConfirm = { reason ->
-                    viewModel.cancelMatch(match.id, match.tournamentId, reason) { _, _ ->
-                        matchToCancel = null
-                    }
+    matchToCancel?.let { match ->
+        CancelMatchDialog(
+            match = match,
+            onDismiss = { matchToCancel = null },
+            onConfirm = { reason ->
+                viewModel.cancelMatch(match.id, match.tournamentId, reason) { _, _ ->
+                    matchToCancel = null
                 }
-            )
-        }
+            }
+        )
+    }
 
-        selectedTournamentForRoster?.let { tour ->
-            AdminTournamentRosterDialog(
-                tournament = tour,
-                viewModel = viewModel,
-                onDismiss = { selectedTournamentForRoster = null }
-            )
-        }
+    selectedTournamentForRoster?.let { tour ->
+        AdminTournamentRosterDialog(
+            tournament = tour,
+            viewModel = viewModel,
+            onDismiss = { selectedTournamentForRoster = null }
+        )
+    }
 }
 
 @Composable
@@ -1222,7 +2275,7 @@ private fun AdminTournamentRosterDialog(
                         )
                         Text(
                             text = "${tournament.name} (${tournament.mode}) • ${registrations.size}/${tournament.maxSlots} Slots",
-                            color = FireOrange,
+                            color = appColors.primaryAction,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1275,7 +2328,7 @@ private fun AdminTournamentRosterDialog(
                                         Text(
                                             text = "Slot #${reg.slotNumber} • ${reg.teamName}",
                                             fontWeight = FontWeight.Black,
-                                            color = ElectricCyan,
+                                            color = appColors.primaryAction,
                                             fontSize = 12.sp
                                         )
                                         Text(
@@ -1338,10 +2391,10 @@ private fun AdminTournamentRosterDialog(
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().testTag("btn_close_roster_dialog"),
-                    colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAction),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("CLOSE", fontWeight = FontWeight.Black, color = androidx.compose.ui.graphics.Color.White)
+                    Text("CLOSE", fontWeight = FontWeight.Black, color = Color.White)
                 }
             }
         }
@@ -1349,7 +2402,7 @@ private fun AdminTournamentRosterDialog(
 }
 
 @Composable
-private fun StatBox(label: String, value: String, color: androidx.compose.ui.graphics.Color = TextPrimary) {
+private fun StatBox(label: String, value: String, color: Color = TextPrimary) {
     val appColors = LocalAppColors.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(text = value, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black, color = color))

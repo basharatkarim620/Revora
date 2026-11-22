@@ -47,6 +47,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,8 +62,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,47 +141,69 @@ fun AdvancedMatchResultsDialog(
                 tournament.status == "COMPLETED"
     }
 
-    // 4. Participant Result States List
+    // 4. Participant Result States List (Immutable items so replacements trigger immediate Compose recomposition)
     val participantStates = remember { mutableStateListOf<ParticipantResultState>() }
+    var hasUserEditedResults by remember { mutableStateOf(false) }
 
-    // Synchronize participant states with registrations and existing results
+    // Synchronize participant states with registrations and existing results (including saved drafts)
     LaunchedEffect(registrations, existingResults) {
-        if (participantStates.isEmpty() && registrations.isNotEmpty()) {
-            val initialList = registrations.mapIndexed { index, reg ->
-                val prevResult = existingResults.firstOrNull { it.id.endsWith(reg.userId) || it.teamOrPlayerName == reg.playerIgn }
-                val initialRank = prevResult?.rank ?: (index + 1)
-                val initialKills = prevResult?.kills ?: 0
-                val breakdown = MatchRewardCalculator.calculate(rewardConfig, initialRank, initialKills)
+        if (registrations.isNotEmpty()) {
+            if (participantStates.isEmpty() || !hasUserEditedResults) {
+                val initialList = registrations.mapIndexed { index, reg ->
+                    val prevResult = existingResults.firstOrNull {
+                        it.id == "res_${tournament.id}_${reg.userId}" ||
+                            it.id.endsWith(reg.userId) ||
+                            it.teamOrPlayerName == reg.playerIgn
+                    }
+                    val initialRank = (prevResult?.rank ?: (index + 1)).coerceAtLeast(1)
+                    val initialKills = (prevResult?.kills ?: 0).coerceAtLeast(0)
+                    val breakdown = MatchRewardCalculator.calculate(rewardConfig, initialRank, initialKills)
 
-                ParticipantResultState(
-                    userId = reg.userId,
-                    registrationId = reg.id,
-                    participantName = reg.playerIgn.ifBlank { reg.teamName.ifBlank { "Slot #${reg.slotNumber}" } },
-                    teamName = reg.teamName,
-                    playerIgn = reg.playerIgn,
-                    playerUid = reg.playerUid,
-                    slotNumber = reg.slotNumber,
-                    rank = initialRank,
-                    kills = initialKills,
-                    placementRewardAc = breakdown.placementRewardAc,
-                    killRewardAc = breakdown.killRewardAc,
-                    totalRewardAc = breakdown.totalRewardAc,
-                    payoutStatus = prevResult?.payoutStatus ?: "PENDING"
-                )
+                    ParticipantResultState(
+                        userId = reg.userId,
+                        registrationId = reg.id,
+                        participantName = reg.playerIgn.ifBlank { reg.teamName.ifBlank { "Slot #${reg.slotNumber}" } },
+                        teamName = reg.teamName,
+                        playerIgn = reg.playerIgn,
+                        playerUid = reg.playerUid,
+                        slotNumber = reg.slotNumber,
+                        rank = initialRank,
+                        kills = initialKills,
+                        placementRewardAc = breakdown.placementRewardAc,
+                        killRewardAc = breakdown.killRewardAc,
+                        totalRewardAc = breakdown.totalRewardAc,
+                        payoutStatus = prevResult?.payoutStatus ?: "PENDING"
+                    )
+                }
+                participantStates.clear()
+                participantStates.addAll(initialList)
+            } else {
+                // Preserve user's active edits while syncing payoutStatus (e.g. after Save Draft or Distribute)
+                for (i in participantStates.indices) {
+                    val current = participantStates[i]
+                    val matchResult = existingResults.firstOrNull {
+                        it.id == "res_${tournament.id}_${current.userId}" ||
+                            it.id.endsWith(current.userId) ||
+                            it.teamOrPlayerName == current.playerIgn
+                    }
+                    if (matchResult != null && matchResult.payoutStatus != current.payoutStatus) {
+                        participantStates[i] = current.copy(payoutStatus = matchResult.payoutStatus)
+                    }
+                }
             }
-            participantStates.clear()
-            participantStates.addAll(initialList)
         }
     }
 
-    // Recompute rewards immediately whenever a participant's rank or kill count changes
-    fun recomputeParticipant(index: Int) {
+    // Replace participant row with recalculated rewards so SnapshotStateList immediately recomposes UI
+    fun updateParticipantRow(index: Int, newRank: Int, newKills: Int) {
         if (index in participantStates.indices) {
-            val item = participantStates[index]
-            val breakdown = MatchRewardCalculator.calculate(rewardConfig, item.rank, item.kills)
-            item.placementRewardAc = breakdown.placementRewardAc
-            item.killRewardAc = breakdown.killRewardAc
-            item.totalRewardAc = breakdown.totalRewardAc
+            hasUserEditedResults = true
+            val current = participantStates[index]
+            participantStates[index] = current.withRecalculatedRewards(
+                config = rewardConfig,
+                newRank = newRank,
+                newKills = newKills
+            )
         }
     }
 
@@ -203,6 +231,8 @@ fun AdvancedMatchResultsDialog(
     // Operation states
     var isPublishing by remember { mutableStateOf(false) }
     var showConfirmPublishDialog by remember { mutableStateOf(false) }
+    var isEditMode by remember { mutableStateOf(false) }
+    var showConfirmEditDialog by remember { mutableStateOf(false) }
     var operationResultMessage by remember { mutableStateOf<String?>(null) }
     var operationSuccess by remember { mutableStateOf(false) }
 
@@ -259,23 +289,33 @@ fun AdvancedMatchResultsDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Locked Status Warning if already published
+                // Status Warning if already published
                 if (isAlreadyDistributed) {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 8.dp),
-                        colors = CardDefaults.cardColors(containerColor = NeonGreen.copy(alpha = 0.12f)),
-                        border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.5f))
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isEditMode) FlameYellow.copy(alpha = 0.15f) else NeonGreen.copy(alpha = 0.12f)
+                        ),
+                        border = BorderStroke(1.dp, if (isEditMode) FlameYellow else NeonGreen.copy(alpha = 0.5f))
                     ) {
                         Row(
                             modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = if (isEditMode) Icons.Default.Warning else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = if (isEditMode) FlameYellow else NeonGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "RESULTS PUBLISHED & REWARDS CREDITED (LOCKED). Results cannot be re-edited to prevent duplicate wallet credits.",
+                                text = if (isEditMode)
+                                    "EDIT MODE ACTIVE: You can modify placements, winner, and kill tallies. Differences in reward AC will be reconciled automatically via the wallet ledger upon confirmation."
+                                else
+                                    "RESULTS PUBLISHED & REWARDS CREDITED. To correct scores, winner, or per-kill bounties, tap 'EDIT RESULTS' below to reconcile delta rewards.",
                                 fontSize = 10.sp,
                                 color = TextPrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -396,19 +436,20 @@ fun AdvancedMatchResultsDialog(
                             .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(participantStates.size) { index ->
+                        items(
+                            count = participantStates.size,
+                            key = { idx -> participantStates[idx].userId }
+                        ) { index ->
                             val item = participantStates[index]
                             ParticipantResultCard(
                                 item = item,
                                 rewardConfig = rewardConfig,
-                                isLocked = isAlreadyDistributed,
+                                isLocked = isAlreadyDistributed && !isEditMode,
                                 onRankChange = { newRank ->
-                                    item.rank = newRank
-                                    recomputeParticipant(index)
+                                    updateParticipantRow(index, newRank, item.kills)
                                 },
                                 onKillsChange = { newKills ->
-                                    item.kills = maxOf(0, newKills)
-                                    recomputeParticipant(index)
+                                    updateParticipantRow(index, item.rank, newKills)
                                 }
                             )
                         }
@@ -469,7 +510,19 @@ fun AdvancedMatchResultsDialog(
                                         Text("PUBLISH & DISTRIBUTE ($totalCalculatedLiabilityAc AC)", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
                                     }
                                 }
-                            } else {
+                            } else if (!isEditMode) {
+                                Button(
+                                    onClick = { isEditMode = true },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .testTag("btn_edit_tournament_results"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("EDIT RESULTS", color = VoidBlack, fontWeight = FontWeight.Black)
+                                }
+
                                 Button(
                                     onClick = onDismiss,
                                     modifier = Modifier
@@ -478,6 +531,29 @@ fun AdvancedMatchResultsDialog(
                                     colors = ButtonDefaults.buttonColors(containerColor = CardElevated)
                                 ) {
                                     Text("CLOSE", color = TextPrimary, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Button(
+                                    onClick = { showConfirmEditDialog = true },
+                                    enabled = !isPublishing && participantStates.isNotEmpty(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .testTag("btn_save_edit_results"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("RECONCILE & UPDATE REWARDS", color = VoidBlack, fontWeight = FontWeight.Black)
+                                }
+
+                                OutlinedButton(
+                                    onClick = { isEditMode = false },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(42.dp),
+                                    border = BorderStroke(1.dp, OutlineBorder)
+                                ) {
+                                    Text("CANCEL EDIT", color = TextSecondary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -539,6 +615,41 @@ fun AdvancedMatchResultsDialog(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("PUBLISH & DISTRIBUTE ($totalCalculatedLiabilityAc AC)", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
                                     }
+                                }
+                            } else if (!isEditMode) {
+                                Button(
+                                    onClick = { isEditMode = true },
+                                    modifier = Modifier
+                                        .weight(1.5f)
+                                        .height(42.dp)
+                                        .testTag("btn_edit_tournament_results"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("EDIT RESULTS", color = VoidBlack, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { isEditMode = false },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp),
+                                    border = BorderStroke(1.dp, OutlineBorder)
+                                ) {
+                                    Text("CANCEL EDIT", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+
+                                Button(
+                                    onClick = { showConfirmEditDialog = true },
+                                    enabled = !isPublishing && participantStates.isNotEmpty(),
+                                    modifier = Modifier
+                                        .weight(1.6f)
+                                        .height(42.dp)
+                                        .testTag("btn_save_edit_results"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("RECONCILE REWARDS", color = VoidBlack, fontWeight = FontWeight.Black, fontSize = 11.sp)
                                 }
                             }
                         }
@@ -632,6 +743,99 @@ fun AdvancedMatchResultsDialog(
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
                             } else {
                                 Text("CONFIRM & CREDIT", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Confirmation Modal before reconciling edited results and adjusting wallets
+    if (showConfirmEditDialog) {
+        Dialog(onDismissRequest = { if (!isPublishing) showConfirmEditDialog = false }) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, FireOrange, RoundedCornerShape(14.dp)),
+                color = SurfaceDark
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = FireOrange, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("CONFIRM RESULT EDIT & RECONCILIATION", fontWeight = FontWeight.Black, color = FireOrange, fontSize = 13.sp)
+                    }
+
+                    Text(
+                        text = "You are about to save corrected match results for ${participantStates.size} participant(s).",
+                        fontSize = 11.sp,
+                        color = TextPrimary
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = CardElevated),
+                        border = BorderStroke(1.dp, OutlineBorder)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Recalculated Liability: $totalCalculatedLiabilityAc AC (₹${totalCalculatedLiabilityAc / 10})", fontWeight = FontWeight.Bold, color = BooyahGold, fontSize = 12.sp)
+                            Text("Total Verified Kills: $totalKillsEntered kills", color = TextSecondary, fontSize = 11.sp)
+                            Text("Reconciliation Policy: Any delta (positive or negative) from previous payouts will be automatically credited or adjusted via the wallet ledger.", color = TextSecondary, fontSize = 10.sp)
+                        }
+                    }
+
+                    Text(
+                        text = "Ledger transactions will record 'RESULT_EDIT_DELTA' adjustments with full audit history.",
+                        fontSize = 10.sp,
+                        color = TextTertiary
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showConfirmEditDialog = false },
+                            enabled = !isPublishing,
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, OutlineBorder)
+                        ) {
+                            Text("CANCEL", color = TextSecondary, fontSize = 11.sp)
+                        }
+
+                        Button(
+                            onClick = {
+                                isPublishing = true
+                                viewModel.editTournamentResults(
+                                    tournamentId = tournament.id,
+                                    matchId = selectedMatch?.id,
+                                    results = participantStates.toList()
+                                ) { success, msg ->
+                                    isPublishing = false
+                                    showConfirmEditDialog = false
+                                    isEditMode = false
+                                    operationSuccess = success
+                                    operationResultMessage = msg
+                                }
+                            },
+                            enabled = !isPublishing,
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .height(42.dp)
+                                .testTag("btn_confirm_edit_results"),
+                            colors = ButtonDefaults.buttonColors(containerColor = FireOrange),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            if (isPublishing) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
+                            } else {
+                                Text("CONFIRM & RECONCILE", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
                             }
                         }
                     }
@@ -753,6 +957,22 @@ private fun ParticipantResultCard(
     onRankChange: (Int) -> Unit,
     onKillsChange: (Int) -> Unit
 ) {
+    // Cursor-safe local text buffers synced with external stepper changes
+    var rankText by remember(item.userId) { mutableStateOf(item.rank.toString()) }
+    LaunchedEffect(item.rank) {
+        if (rankText.isNotEmpty() && rankText.toIntOrNull() != item.rank) {
+            rankText = item.rank.toString()
+        }
+    }
+
+    var killsText by remember(item.userId) { mutableStateOf(item.kills.toString()) }
+    LaunchedEffect(item.kills) {
+        val currentParsed = if (killsText.isEmpty()) 0 else killsText.toIntOrNull()
+        if (currentParsed != item.kills) {
+            killsText = item.kills.toString()
+        }
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -789,12 +1009,23 @@ private fun ParticipantResultCard(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
-                        Text(
-                            text = item.participantName,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary,
-                            fontSize = 12.sp
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = item.participantName,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary,
+                                fontSize = 12.sp
+                            )
+                            if (item.rank == 1) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "VICTORY!",
+                                    fontWeight = FontWeight.Black,
+                                    color = BooyahGold,
+                                    fontSize = 9.sp
+                                )
+                            }
+                        }
                         Text(
                             text = "Slot #${item.slotNumber} • UID: ${item.playerUid.ifBlank { item.userId.take(8) }} ${if (item.teamName.isNotBlank()) "• [${item.teamName}]" else ""}",
                             fontSize = 10.sp,
@@ -833,36 +1064,96 @@ private fun ParticipantResultCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Placement Rank and Kill Stepper Controls
+            // Placement Rank and Verified Kills Stepper + Direct Numeric Keyboard Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Rank Input
+                // Placement Rank Input + Stepper
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Placement Rank", fontSize = 10.sp, color = TextSecondary)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Placement Rank (#)", fontSize = 10.sp, color = TextSecondary)
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         if (!isLocked) {
                             IconButton(
-                                onClick = { if (item.rank > 1) onRankChange(item.rank - 1) },
-                                modifier = Modifier.size(28.dp).background(CardElevated, RoundedCornerShape(4.dp))
+                                onClick = {
+                                    val nextRank = maxOf(1, item.rank - 1)
+                                    rankText = nextRank.toString()
+                                    onRankChange(nextRank)
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(CardElevated, RoundedCornerShape(6.dp))
+                                    .testTag("btn_decrease_rank_${item.userId}")
                             ) {
                                 Icon(Icons.Default.Remove, contentDescription = "Decrease Rank", tint = TextPrimary, modifier = Modifier.size(14.dp))
                             }
                         }
-                        Text(
-                            text = if (item.rank == 1) "1st (Booyah!)" else "${item.rank}th",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 11.sp,
-                            color = if (item.rank == 1) BooyahGold else TextPrimary,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(VoidBlack.copy(alpha = 0.6f))
+                                .border(
+                                    1.dp,
+                                    if (item.rank == 1) BooyahGold else OutlineBorder,
+                                    RoundedCornerShape(6.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BasicTextField(
+                                value = rankText,
+                                onValueChange = { raw ->
+                                    if (!isLocked) {
+                                        val digits = raw.filter { it.isDigit() }.take(3)
+                                        if (digits.isEmpty()) {
+                                            rankText = ""
+                                        } else {
+                                            val parsed = digits.toIntOrNull()
+                                            if (parsed != null && parsed >= 1) {
+                                                rankText = parsed.toString()
+                                                onRankChange(parsed)
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !isLocked,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                cursorBrush = SolidColor(BooyahGold),
+                                textStyle = TextStyle(
+                                    color = if (item.rank == 1) BooyahGold else TextPrimary,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("input_rank_${item.userId}")
+                            )
+                        }
+
                         if (!isLocked) {
                             IconButton(
-                                onClick = { onRankChange(item.rank + 1) },
-                                modifier = Modifier.size(28.dp).background(CardElevated, RoundedCornerShape(4.dp))
+                                onClick = {
+                                    val nextRank = item.rank + 1
+                                    rankText = nextRank.toString()
+                                    onRankChange(nextRank)
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(CardElevated, RoundedCornerShape(6.dp))
+                                    .testTag("btn_increase_rank_${item.userId}")
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = "Increase Rank", tint = TextPrimary, modifier = Modifier.size(14.dp))
                             }
@@ -870,30 +1161,87 @@ private fun ParticipantResultCard(
                     }
                 }
 
-                // Kill Count Stepper
+                // Verified Kills Input + Stepper
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Verified Kills", fontSize = 10.sp, color = TextSecondary)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         if (!isLocked) {
                             IconButton(
-                                onClick = { if (item.kills > 0) onKillsChange(item.kills - 1) },
-                                modifier = Modifier.size(28.dp).background(CardElevated, RoundedCornerShape(4.dp))
+                                onClick = {
+                                    val nextKills = maxOf(0, item.kills - 1)
+                                    killsText = nextKills.toString()
+                                    onKillsChange(nextKills)
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(CardElevated, RoundedCornerShape(6.dp))
+                                    .testTag("btn_decrease_kills_${item.userId}")
                             ) {
                                 Icon(Icons.Default.Remove, contentDescription = "Decrease Kills", tint = TextPrimary, modifier = Modifier.size(14.dp))
                             }
                         }
-                        Text(
-                            text = "${item.kills} kills",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 12.sp,
-                            color = FlameYellow,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(VoidBlack.copy(alpha = 0.6f))
+                                .border(1.dp, FlameYellow.copy(alpha = 0.7f), RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            BasicTextField(
+                                value = killsText,
+                                onValueChange = { raw ->
+                                    if (!isLocked) {
+                                        val digits = raw.filter { it.isDigit() }.take(3)
+                                        if (digits.isEmpty()) {
+                                            killsText = ""
+                                            onKillsChange(0)
+                                        } else {
+                                            val parsed = digits.toIntOrNull()
+                                            if (parsed != null && parsed >= 0) {
+                                                killsText = parsed.toString()
+                                                onKillsChange(parsed)
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !isLocked,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                cursorBrush = SolidColor(FlameYellow),
+                                textStyle = TextStyle(
+                                    color = FlameYellow,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("input_kills_${item.userId}")
+                            )
+                        }
+
                         if (!isLocked) {
                             IconButton(
-                                onClick = { onKillsChange(item.kills + 1) },
-                                modifier = Modifier.size(28.dp).background(CardElevated, RoundedCornerShape(4.dp))
+                                onClick = {
+                                    val nextKills = item.kills + 1
+                                    killsText = nextKills.toString()
+                                    onKillsChange(nextKills)
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .background(CardElevated, RoundedCornerShape(6.dp))
+                                    .testTag("btn_increase_kills_${item.userId}")
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = "Increase Kills", tint = TextPrimary, modifier = Modifier.size(14.dp))
                             }
@@ -930,7 +1278,8 @@ private fun ParticipantResultCard(
                         text = "Total: +${item.totalRewardAc} AC",
                         fontWeight = FontWeight.Black,
                         fontSize = 12.sp,
-                        color = if (item.totalRewardAc > 0) NeonGreen else TextTertiary
+                        color = if (item.totalRewardAc > 0) NeonGreen else TextTertiary,
+                        modifier = Modifier.testTag("txt_participant_total_reward_${item.userId}")
                     )
                 }
             }

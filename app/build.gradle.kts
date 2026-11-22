@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.revora.tqrvsm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1"
+    versionCode = 13
+    versionName = "1.2.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -64,7 +64,15 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty("robolectric.offline", "true")
+        it.systemProperty("robolectric.dependency.dir", "/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -81,22 +89,118 @@ secrets {
 
 androidComponents {
   onVariants { variant ->
-    if (!rootProject.file(".env").exists()) {
-      val envUrl = providers.environmentVariable("SUPABASE_URL").orNull
-      val envKey = providers.environmentVariable("SUPABASE_ANON_KEY").orNull
-      if (!envUrl.isNullOrBlank()) {
-        variant.buildConfigFields?.put(
-          "SUPABASE_URL",
-          com.android.build.api.variant.BuildConfigField("String", "\"$envUrl\"", "Supabase URL from environment")
-        )
-      }
-      if (!envKey.isNullOrBlank()) {
-        variant.buildConfigFields?.put(
-          "SUPABASE_ANON_KEY",
-          com.android.build.api.variant.BuildConfigField("String", "\"$envKey\"", "Supabase Anon Key from environment")
-        )
+    fun parseEnvFile(file: File): Map<String, String> {
+      if (!file.exists()) return emptyMap()
+      return file.readLines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
+        .associate { line ->
+          val key = line.substringBefore("=").trim()
+          val value = line.substringAfter("=").trim().removeSurrounding("\"").removeSurrounding("'").trim()
+          key to value
+        }
+    }
+
+    fun isPlaceholderValue(v: String?): Boolean {
+      val s = v?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")?.trim().orEmpty()
+      return s.isEmpty() ||
+        s.contains("your-project.supabase.co", ignoreCase = true) ||
+        s.contains("placeholder.supabase.co", ignoreCase = true) ||
+        s.contains("your-anon-key", ignoreCase = true) ||
+        s.contains("placeholder-anon-key", ignoreCase = true) ||
+        s.contains("your-google-web-client-id", ignoreCase = true) ||
+        s.contains("placeholder-google-web-client-id", ignoreCase = true)
+    }
+
+    val secretsCacheFile = rootProject.file(".gradle/secrets-cache.properties")
+    val dotEnvProps = parseEnvFile(rootProject.file(".env"))
+    val cachedProps = parseEnvFile(secretsCacheFile).toMutableMap()
+    val defaultEnvProps = parseEnvFile(rootProject.file(".env.example"))
+
+    var cacheUpdated = false
+    for (secretKey in listOf("SUPABASE_URL", "SUPABASE_ANON_KEY", "GOOGLE_WEB_CLIENT_ID")) {
+      val liveVal = listOf(
+        providers.environmentVariable(secretKey).orNull,
+        dotEnvProps[secretKey],
+        providers.gradleProperty(secretKey).orNull
+      )
+        .mapNotNull { it?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")?.trim() }
+        .firstOrNull { !isPlaceholderValue(it) }
+
+      if (liveVal != null && cachedProps[secretKey] != liveVal) {
+        cachedProps[secretKey] = liveVal
+        cacheUpdated = true
       }
     }
+
+    if (cacheUpdated) {
+      secretsCacheFile.parentFile?.mkdirs()
+      val content = cachedProps.entries.joinToString("\n") { (k, v) -> "$k=$v" }
+      secretsCacheFile.writeText(content + "\n")
+    }
+
+    fun resolveConfigValue(key: String, fallback: String): String {
+      val candidates = listOf(
+        providers.environmentVariable(key).orNull,
+        dotEnvProps[key],
+        cachedProps[key],
+        providers.gradleProperty(key).orNull,
+        defaultEnvProps[key],
+        fallback
+      )
+      return candidates
+        .mapNotNull { it?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")?.trim() }
+        .firstOrNull { !isPlaceholderValue(it) }
+        ?: fallback
+    }
+
+    fun obfuscateForBuildConfig(plain: String): String {
+      if (plain.isEmpty() || isPlaceholderValue(plain)) return plain
+      val mask = intArrayOf(0x52, 0x45, 0x56, 0x4F, 0x52, 0x41, 0x32, 0x36)
+      val bytes = plain.encodeToByteArray()
+      val hex = buildString(bytes.size * 2) {
+        for (i in bytes.indices) {
+          val b = (bytes[i].toInt() and 0xFF) xor mask[i % mask.size]
+          append(b.toString(16).padStart(2, '0'))
+        }
+      }
+      return "enc:v1:$hex"
+    }
+
+    val resolvedUrl = obfuscateForBuildConfig(
+      resolveConfigValue("SUPABASE_URL", "https://placeholder.supabase.co")
+    )
+    val resolvedAnonKey = obfuscateForBuildConfig(
+      resolveConfigValue("SUPABASE_ANON_KEY", "placeholder-anon-key")
+    )
+    val resolvedGoogleWebClientId = obfuscateForBuildConfig(
+      resolveConfigValue("GOOGLE_WEB_CLIENT_ID", "your-google-web-client-id.apps.googleusercontent.com")
+    )
+
+    variant.buildConfigFields?.put(
+      "SUPABASE_URL",
+      com.android.build.api.variant.BuildConfigField(
+        "String",
+        "\"$resolvedUrl\"",
+        "Supabase Public Project URL (encoded)"
+      )
+    )
+    variant.buildConfigFields?.put(
+      "SUPABASE_ANON_KEY",
+      com.android.build.api.variant.BuildConfigField(
+        "String",
+        "\"$resolvedAnonKey\"",
+        "Supabase Public Publishable Key (encoded)"
+      )
+    )
+    variant.buildConfigFields?.put(
+      "GOOGLE_WEB_CLIENT_ID",
+      com.android.build.api.variant.BuildConfigField(
+        "String",
+        "\"$resolvedGoogleWebClientId\"",
+        "Google OAuth 2.0 Web Client ID (encoded)"
+      )
+    )
   }
 }
 
@@ -107,6 +211,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.messaging)
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
@@ -133,12 +238,11 @@ dependencies {
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 
-  // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
-  // Sign-In via Credential Manager:
+  // Credential Manager & Google Identity for Supabase Google Sign-In (Registration only)
   // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
@@ -174,3 +278,37 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+tasks.register("exportRevoraV124Apk") {
+  val releaseApkFile = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
+  val debugApkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+  val rootDirFile = rootProject.layout.projectDirectory.asFile
+  doLast {
+    val releaseApk = releaseApkFile.get().asFile
+    val debugApk = debugApkFile.get().asFile
+    val appVersionsDir = File(rootDirFile, "App versions")
+    appVersionsDir.mkdirs()
+
+    if (releaseApk.exists()) {
+      releaseApk.copyTo(File(rootDirFile, "Revora-v1.2.4.apk"), overwrite = true)
+      releaseApk.copyTo(File(appVersionsDir, "Revora-v1.2.4.apk"), overwrite = true)
+    } else if (debugApk.exists()) {
+      debugApk.copyTo(File(rootDirFile, "Revora-v1.2.4.apk"), overwrite = true)
+      debugApk.copyTo(File(appVersionsDir, "Revora-v1.2.4.apk"), overwrite = true)
+    }
+
+    if (debugApk.exists()) {
+      val buildOutputsDir = File(rootDirFile, ".build-outputs")
+      if (buildOutputsDir.exists()) {
+        debugApk.copyTo(File(buildOutputsDir, "app-debug.apk"), overwrite = true)
+      }
+    }
+  }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "assembleDebug" }.configureEach {
+  finalizedBy("exportRevoraV124Apk")
+}
+
+
+

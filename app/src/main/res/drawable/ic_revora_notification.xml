@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Left Vertical Pillar of Revora Geometric R (Monochrome Solid White) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M15,12 L37,12 L37,108 L15,108 Z" />
+
+    <!-- Top Forward-Motion Loop of Revora Geometric R (Monochrome Solid White) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43,12 L83,12 L103,32 L103,50 L83,66 L43,66 L43,46 L75,46 L81,41 L81,37 L75,32 L43,32 Z" />
+
+    <!-- Inner Precision Chevron Accent (Monochrome Solid White) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43,38 L59,38 L65,43 L59,48 L43,48 Z" />
+
+    <!-- Forward-Motion Diagonal Leg of Revora Geometric R (Monochrome Solid White) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M53,70 L79,70 L105,108 L79,108 Z" />
+</vector>

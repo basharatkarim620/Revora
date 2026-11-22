@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -117,37 +119,38 @@ fun ArenaXTopBar(
     user: UserEntity?,
     onNotificationClick: () -> Unit,
     onRoleBadgeClick: () -> Unit,
-    onWalletClick: () -> Unit = {}
+    onWalletClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0
 ) {
     val appColors = com.example.ui.theme.LocalAppColors.current
     Surface(
-        color = appColors.surface,
-        tonalElevation = 4.dp,
+        color = appColors.background,
+        tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Left: Brand Logo & Title
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                RevoraLogoMark(sizeDp = 38)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
+                // Left: Brand Logo & Title
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    RevoraLogoMark(sizeDp = 34)
+                    Spacer(modifier = Modifier.width(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "REV",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Black,
                                 color = appColors.textPrimary,
-                                letterSpacing = 1.2.sp
+                                letterSpacing = 1.4.sp
                             ),
                             maxLines = 1
                         )
@@ -155,80 +158,96 @@ fun ArenaXTopBar(
                             text = "ORA",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Black,
-                                color = FireOrange,
-                                letterSpacing = 1.2.sp
+                                color = appColors.primaryAction,
+                                letterSpacing = 1.4.sp
                             ),
                             maxLines = 1
                         )
                     }
-                    Text(
-                        text = "FREE FIRE ESPORTS HUB",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = appColors.textSecondary,
-                            fontSize = 9.sp,
-                            letterSpacing = 0.8.sp
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
-            }
 
-            Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            // Right: Coin balance near notification icon (role badge removed per spec)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (user != null) {
-                    // Wallet Pill
-                    val coins = (user.walletBalance * 10).toInt()
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(appColors.cardElevated)
-                            .border(1.dp, FireOrange.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                            .clickable { onWalletClick() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("top_bar_wallet_pill")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                // Right: Clean unboxed coin balance & notification icon
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (user != null) {
+                        val coins = (user.walletBalance * 10).toInt()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(appColors.primaryAction.copy(alpha = 0.10f))
+                                .clickable { onWalletClick() }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .testTag("top_bar_wallet_pill")
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.AccountBalanceWallet,
                                 contentDescription = "Coins",
-                                tint = ElectricCyan,
-                                modifier = Modifier.size(14.dp)
+                                tint = appColors.primaryAction,
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "$coins AC",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Black,
-                                    color = appColors.primaryAction
-                                ),
-                                maxLines = 1
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.textPrimary
+                                )
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onNotificationClick,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(appColors.cardElevated)
+                            .testTag("top_bar_notifications_btn")
+                    ) {
+                        if (unreadNotificationCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = appColors.primaryAction,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Notifications,
+                                    contentDescription = "Notifications ($unreadNotificationCount unread)",
+                                    tint = appColors.primaryAction,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = "Notifications",
+                                tint = appColors.textPrimary,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                 }
-
-                IconButton(
-                    onClick = onNotificationClick,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(appColors.cardElevated)
-                        .testTag("top_bar_notifications_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = "Notifications",
-                        tint = appColors.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(appColors.divider)
+            )
         }
     }
 }
@@ -255,53 +274,53 @@ fun TournamentCard(
             .fillMaxWidth()
             .clickable { onCardClick() }
             .testTag("tournament_card_${tournament.id}"),
-        colors = CardDefaults.cardColors(containerColor = appColors.card),
+        colors = CardDefaults.cardColors(containerColor = appColors.surface),
         border = BorderStroke(
-            width = 1.dp,
-            color = if (isFeatured) FireOrange.copy(alpha = 0.55f) else appColors.border
+            width = if (isFeatured) 1.dp else 0.5.dp,
+            color = if (isFeatured) appColors.primaryAction.copy(alpha = 0.5f) else appColors.divider
         ),
-        shape = RoundedCornerShape(14.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Top Banner Strip with Thumbnail Image, Mode, Map & Status
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(112.dp)
+                    .height(124.dp)
             ) {
-                if (tournament.bannerUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = tournament.bannerUrl,
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    CharcoalDark,
+                                    CardElevated,
+                                    appColors.primaryAction.copy(alpha = 0.20f)
+                                )
+                            )
+                        )
+                )
+                val normalizedThumb = com.example.data.remote.SupabaseConfig.normalizeStoragePublicUrl(tournament.bannerUrl)
+                if (normalizedThumb.isNotBlank()) {
+                    RevoraNetworkImage(
+                        rawUrlOrPath = normalizedThumb,
                         contentDescription = tournament.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        CharcoalDark,
-                                        CardElevated,
-                                        FireOrange.copy(alpha = 0.22f)
-                                    )
-                                )
-                            )
-                    )
                 }
 
-                // Dark scrim
+                // Subtle bottom-only readability gradient so uploaded thumbnails remain vivid
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    VoidBlack.copy(alpha = 0.4f),
-                                    VoidBlack.copy(alpha = 0.92f)
+                                    Color.Black.copy(alpha = if (normalizedThumb.isNotBlank()) 0.12f else 0.30f),
+                                    Color.Black.copy(alpha = if (normalizedThumb.isNotBlank()) 0.76f else 0.88f)
                                 )
                             )
                         )
@@ -311,7 +330,7 @@ fun TournamentCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -324,22 +343,22 @@ fun TournamentCard(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(FireOrange)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .background(appColors.primaryAction)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Default.LocalFireDepartment,
                                         contentDescription = "Featured",
-                                        tint = VoidBlack,
+                                        tint = Color.White,
                                         modifier = Modifier.size(11.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
                                     Text(
                                         text = "FEATURED",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Black,
-                                            color = VoidBlack,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
                                             fontSize = 9.sp
                                         ),
                                         maxLines = 1
@@ -353,16 +372,15 @@ fun TournamentCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(CharcoalDark.copy(alpha = 0.85f))
-                                .border(0.5.dp, OutlineBorder, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = tournament.mapName.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    color = TextSecondary,
+                                    color = TextPrimary,
                                     fontSize = 9.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 ),
                                 maxLines = 1
                             )
@@ -373,26 +391,25 @@ fun TournamentCard(
                     StatusChip(status = tournament.status)
                 }
 
-                // Bottom of Banner: Title and Organizer
+                // Bottom of Banner: Title and Organizer (allows natural 2-line wrap without clipping)
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = tournament.name,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         ),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Hosted by ${tournament.organizerName}",
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = TextSecondary,
-                            fontSize = 11.sp
+                            color = TextSecondary
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -400,42 +417,59 @@ fun TournamentCard(
                 }
             }
 
-            // Metrics Grid: Prize Pool | Per Kill | Entry Fee
+            // Open Editorial Metrics Row (De-boxed: clean horizontal layout separated by hairline dividers)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     StatMiniBox(
                         icon = Icons.Default.EmojiEvents,
                         label = "PRIZE POOL",
                         value = "$prizePoolAc AC",
-                        valueColor = FireOrange,
+                        valueColor = appColors.primaryAction,
                         modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(28.dp)
+                            .background(appColors.divider)
                     )
                     StatMiniBox(
                         icon = Icons.Default.MilitaryTech,
                         label = "PER KILL",
                         value = "$perKillAc AC",
-                        valueColor = ElectricCyan,
-                        modifier = Modifier.weight(1f)
+                        valueColor = appColors.textPrimary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(28.dp)
+                            .background(appColors.divider)
                     )
                     StatMiniBox(
                         icon = Icons.Default.Paid,
                         label = "ENTRY FEE",
                         value = if (entryFeeAc == 0) "FREE" else "$entryFeeAc AC",
-                        valueColor = if (entryFeeAc == 0) NeonGreen else FireOrange,
-                        modifier = Modifier.weight(1f)
+                        valueColor = if (entryFeeAc == 0) StatusSuccess else appColors.textPrimary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Slot Progress & Match Schedule Info Row (Dedicated row so nothing wraps vertically)
+                // Slot Progress & Match Schedule Info Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -446,16 +480,15 @@ fun TournamentCard(
                             imageVector = Icons.Default.People,
                             contentDescription = "Slots",
                             tint = appColors.textSecondary,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "${tournament.registeredSlots}/${tournament.maxSlots} Slots",
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 color = appColors.textPrimary,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            maxLines = 1
+                                fontWeight = FontWeight.SemiBold
+                            )
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -463,63 +496,88 @@ fun TournamentCard(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = "Match Time",
                             tint = appColors.textTertiary,
-                            modifier = Modifier.size(12.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = matchTimeFormatted,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = appColors.textSecondary,
-                                fontSize = 10.sp
-                            ),
-                            maxLines = 1
+                                color = appColors.textSecondary
+                            )
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 LinearProgressIndicator(
                     progress = { slotProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(5.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = if (slotProgress >= 1f) StatusError else FireOrange,
+                    color = if (slotProgress >= 1f) StatusError else appColors.primaryAction,
                     trackColor = appColors.cardElevated
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Full-width Action CTA Row (Comfortable touch target, single-line readable label)
+                // Content-driven Action CTA Row (uses heightIn(min = 42.dp) so scaled fonts never clip)
+                val hasReleasedCredentials = !tournament.roomId.isNullOrBlank() && !tournament.roomPassword.isNullOrBlank()
                 when {
+                    isJoined && hasReleasedCredentials -> {
+                        Button(
+                            onClick = onCardClick,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = StatusSuccess,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("btn_joined_${tournament.id}")
+                        ) {
+                            Icon(
+                                imageVector = com.example.ui.theme.RevoraIcons.RoomCredentials,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "View Credentials",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                    }
+
                     isJoined -> {
                         Button(
                             onClick = onCardClick,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = NeonGreen.copy(alpha = 0.16f),
-                                contentColor = NeonGreen
+                                containerColor = appColors.primaryAction.copy(alpha = 0.12f),
+                                contentColor = appColors.primaryAction
                             ),
-                            border = BorderStroke(1.dp, NeonGreen.copy(alpha = 0.5f)),
+                            border = BorderStroke(1.dp, appColors.primaryAction.copy(alpha = 0.4f)),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(40.dp)
                                 .testTag("btn_joined_${tournament.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = com.example.ui.theme.RevoraIcons.WaitingCredentials,
                                 contentDescription = null,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "JOINED • VIEW ROOM & DETAILS",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                maxLines = 1
+                                text = "Waiting for Credentials",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                )
                             )
                         }
                     }
@@ -532,17 +590,14 @@ fun TournamentCard(
                                 contentColor = appColors.textSecondary
                             ),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "VIEW STANDINGS & RESULTS",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
+                                text = "View Results",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             )
                         }
                     }
@@ -551,71 +606,40 @@ fun TournamentCard(
                         Button(
                             onClick = onCardClick,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = StatusError.copy(alpha = 0.16f),
+                                containerColor = StatusError.copy(alpha = 0.14f),
                                 contentColor = StatusError
                             ),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "SLOTS FULL • VIEW DETAILS",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
+                                text = "Slots Full • View Details",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             )
                         }
                     }
 
-                    tournament.status == "UPCOMING" -> {
-                        Button(
-                            onClick = onCardClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ElectricCyan.copy(alpha = 0.16f),
-                                contentColor = ElectricCyan
-                            ),
-                            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
-                                .testTag("btn_join_${tournament.id}")
-                        ) {
-                            Text(
-                                text = "UPCOMING • VIEW SCHEDULE",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    tournament.status == "REGISTRATION_OPEN" || tournament.status == "OPEN" -> {
+                    tournament.status == "REGISTRATION_OPEN" || tournament.status == "OPEN" || tournament.status == "UPCOMING" -> {
                         Button(
                             onClick = onJoinClick,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = FireOrange,
+                                containerColor = appColors.primaryAction,
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
                                 .testTag("btn_join_${tournament.id}")
                         ) {
                             Text(
-                                text = if (entryFeeAc == 0) "JOIN NOW • FREE ENTRY" else "JOIN TOURNAMENT • $entryFeeAc AC",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 0.5.sp
-                                ),
-                                maxLines = 1
+                                text = if (entryFeeAc == 0) "Join Tournament • Free" else "Join Tournament • $entryFeeAc AC",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                )
                             )
                         }
                     }
@@ -628,17 +652,14 @@ fun TournamentCard(
                                 contentColor = appColors.textSecondary
                             ),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = tournament.status.replace("_", " "),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                )
                             )
                         }
                     }
@@ -663,14 +684,13 @@ fun StatusChip(status: String) {
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .background(bgColor)
-            .border(0.5.dp, textColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 color = textColor,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 fontSize = 9.sp
             ),
             maxLines = 1
@@ -689,14 +709,13 @@ fun ModeBadge(mode: String) {
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .background(badgeColor.copy(alpha = 0.18f))
-            .border(0.5.dp, badgeColor.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = mode.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(
                 color = badgeColor,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 fontSize = 9.sp
             ),
             maxLines = 1
@@ -704,6 +723,10 @@ fun ModeBadge(mode: String) {
     }
 }
 
+/**
+ * Revora 2026 De-Boxed Metric Item:
+ * Renders a clean typography-first metric without a nested rectangular card container.
+ */
 @Composable
 fun StatMiniBox(
     icon: ImageVector,
@@ -714,11 +737,7 @@ fun StatMiniBox(
 ) {
     val appColors = com.example.ui.theme.LocalAppColors.current
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(appColors.cardElevated)
-            .border(0.5.dp, appColors.border, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 7.dp)
+        modifier = modifier.padding(vertical = 2.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -732,8 +751,8 @@ fun StatMiniBox(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = appColors.textTertiary,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -742,14 +761,110 @@ fun StatMiniBox(
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall.copy(
+            style = MaterialTheme.typography.titleMedium.copy(
                 color = valueColor,
-                fontWeight = FontWeight.Black,
-                fontSize = 13.sp
+                fontWeight = FontWeight.Bold
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+fun RevoraMetricStrip(
+    metrics: List<Triple<String, String, Color>>,
+    modifier: Modifier = Modifier
+) {
+    val appColors = com.example.ui.theme.LocalAppColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        metrics.forEachIndexed { index, (label, value, color) ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = if (index == 0) 0.dp else 10.dp)
+            ) {
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = appColors.textTertiary,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = color,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+            if (index < metrics.lastIndex) {
+                Box(
+                    modifier = Modifier
+                        .width(0.5.dp)
+                        .height(28.dp)
+                        .background(appColors.divider)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun RevoraOfflineFallbackBanner(
+    isVisible: Boolean,
+    onRetry: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    if (!isVisible) return
+    val appColors = com.example.ui.theme.LocalAppColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(StatusWarning.copy(alpha = 0.12f))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .testTag("revora_offline_fallback_banner"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Offline Fallback Data",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = StatusWarning,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            Text(
+                text = "Showing cached competitive data. Reconnect to sync live rank and mission progress.",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = appColors.textSecondary
+                )
+            )
+        }
+        if (onRetry != null) {
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "Retry",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = appColors.primaryAction,
+                    fontWeight = FontWeight.Bold
+                ),
+                modifier = Modifier
+                    .clickable { onRetry() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .testTag("btn_retry_ranked_sync")
+            )
+        }
     }
 }
 
@@ -763,43 +878,27 @@ fun SectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.Bold,
+                color = appColors.textPrimary
+            ),
             modifier = Modifier.weight(1f, fill = false)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(FireOrange)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    color = appColors.textPrimary,
-                    letterSpacing = 0.5.sp
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        )
 
         if (actionText != null && onActionClick != null) {
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = actionText,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    color = FireOrange,
-                    fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.labelLarge.copy(
+                    color = appColors.primaryAction,
+                    fontWeight = FontWeight.SemiBold
                 ),
-                maxLines = 1,
                 modifier = Modifier.clickable { onActionClick() }
             )
         }
@@ -815,4 +914,5 @@ fun copyToClipboard(context: android.content.Context, text: String, label: Strin
     val clip = android.content.ClipData.newPlainText(label, text)
     clipboard?.setPrimaryClip(clip)
 }
+
 

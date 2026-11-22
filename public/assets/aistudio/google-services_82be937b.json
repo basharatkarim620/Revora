@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1026811121482",
+    "project_id": "revora-51db1",
+    "storage_bucket": "revora-51db1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1026811121482:android:ff381f41b26f6456aefbb3",
+        "android_client_info": {
+          "package_name": "com.aistudio.revora.tqrvsm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFr7ISZb4qt4s6dfQH5KndA0yYppRhppo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

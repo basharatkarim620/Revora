@@ -1,0 +1,1045 @@
+# REVORA VERSION 2.2
+## PREMIUM COMPETITIVE ESPORTS UI/UX + GOOGLE MESSAGES-INSPIRED CHAT REDESIGN
+
+You are working on my existing Android application, REVORA.
+
+The application has already undergone a Version 2.1 upgrade.
+
+Your task is to upgrade the existing Version 2.1 application into Version 2.2 by improving its complete visual experience, usability, consistency, and messaging interface.
+
+This is an improvement of the existing application, NOT a rebuild from scratch.
+
+IMPORTANT:
+Preserve all working Version 1.3 and Version 2.1 functionality, existing production data, authentication, wallet, tournaments, registrations, notifications, and backend security.
+
+Do not remove, replace, or unnecessarily rewrite working functionality.
+
+==================================================
+1. FIRST: AUDIT THE EXISTING PROJECT
+==================================================
+
+Before modifying anything:
+
+1. Inspect the complete existing Android project.
+2. Inspect all current screens and navigation.
+3. Inspect the existing theme, typography, icons, and reusable components.
+4. Inspect Home, Matches, Chat, Wallet, Profile, Team Discovery, Player Discovery, Championships, Tournament Creation, and Admin/Organizer Control Center.
+5. Inspect Supabase integration, Room database, repositories, ViewModels, Storage, and Firebase notifications.
+6. Inspect the existing Global, Personal, Squads, and Support Desk messaging implementation.
+7. Identify existing functionality, incomplete implementations, visual inconsistencies, and technical risks.
+
+Compare the actual code with every requirement in this prompt.
+
+Then implement the improvements directly in the existing project.
+
+Do not stop after producing an audit report.
+
+==================================================
+2. OVERALL DESIGN DIRECTION
+==================================================
+
+Design direction: PREMIUM COMPETITIVE ESPORTS.
+
+The application must look like a professionally designed esports platform.
+
+Design principles:
+
+- Premium and modern.
+- Clean and sophisticated.
+- Compact but comfortable.
+- Strong visual hierarchy.
+- Consistent spacing and alignment.
+- Attractive image-led sections.
+- Professional custom icons.
+- Excellent readability.
+- Smooth and subtle interactions.
+- Consistent design across all screens.
+
+Avoid:
+
+- Excessive neon.
+- Excessive glow.
+- Overused gradients.
+- Cheap 3D effects.
+- Unnecessary decorative elements.
+- Excessive nested cards.
+- Tiny unreadable labels.
+- Cluttered layouts.
+- Oversized empty spaces.
+
+Premium means polished, balanced, and professional—not flashy.
+
+BRANDING:
+Keep the existing Revora logo, launcher icon, notification icon, and existing app typography unchanged.
+
+==================================================
+3. GLOBAL CUSTOM ICON SYSTEM
+==================================================
+
+Create a consistent professional Revora icon family.
+
+Requirements:
+
+- Modern rounded vector iconography.
+- Recognizable silhouettes.
+- Consistent proportions and stroke weights.
+- Restrained blue/cyan accents.
+- Clean Light and Dark Mode appearance.
+- Consistent icon sizing.
+
+Redesign icons for:
+
+- Home, Matches, Chat, Wallet, Profile.
+- Find a Team and Recruit Players.
+- Championships.
+- Tournament categories.
+- All 14 Match Modes.
+- Admin Control Center modules.
+- Player roles and actions.
+
+Do not use random emojis as feature icons.
+
+Avoid neon glow and excessive effects.
+
+==================================================
+4. BOTTOM NAVIGATION
+==================================================
+
+Exactly five destinations:
+
+1. Home
+2. Matches
+3. Chat
+4. Wallet
+5. Profile
+
+STRICT REQUIREMENT:
+
+Display icons ONLY.
+
+No text labels underneath the icons.
+
+Use:
+
+- Clean outline icons for inactive destinations.
+- Subtle filled/highlighted active icon.
+- Balanced spacing.
+- Proper touch targets.
+- Smooth subtle selection animation.
+
+Do not add additional bottom navigation destinations.
+
+==================================================
+5. HOME SCREEN — COMPLETE PREMIUM REFINEMENT
+==================================================
+
+Required section order:
+
+1. Top Bar
+2. Featured Banner Carousel
+3. Tournament Hub
+4. Find Your Squad
+5. Esports Championships
+6. Match Modes
+
+A. TOP BAR
+
+- Existing Revora logo unchanged.
+- Wallet balance shortcut.
+- Notification icon with unread count.
+- Wallet opens Wallet.
+- Notifications open the existing notification screen.
+- Compact and clean header.
+
+B. FEATURED BANNER CAROUSEL
+
+- 16:9 image carousel.
+- Actual uploaded banner images.
+- No unnecessary text overlays.
+- Automatic scrolling every 5 seconds.
+- Pause during user interaction.
+- Smooth pagination indicators.
+- Correct destination navigation.
+
+Admin/Organizer must be able to:
+
+- Upload.
+- Preview.
+- Replace.
+- Activate/deactivate.
+- Reorder.
+- Configure destinations.
+
+Preserve existing banner functionality.
+
+C. TOURNAMENT HUB
+
+Three single-line options:
+
+- Upcoming Matches
+- My Matches
+- Completed
+
+Each opens its dedicated page.
+
+Use actual tournament data.
+
+Cancelled tournaments must not appear as completed tournaments.
+
+D. FIND YOUR SQUAD — TWO SEPARATE SQUARE IMAGE CARDS
+
+Display two independent square cards.
+
+CARD 1:
+Find a Team
+Subtitle: Discover Your Squad
+
+CARD 2:
+Recruit Players
+Subtitle: Build Your Lineup
+
+Each card must have its own full-background image.
+
+Display its title and subtitle directly over the image with sufficient contrast.
+
+These must be image-led square cards, not plain buttons or small role chips.
+
+Admin must be able to independently:
+
+- Upload each image.
+- Preview each image.
+- Replace each image.
+- Activate/deactivate each card.
+
+Find a Team opens Team Discovery.
+
+Recruit Players opens Player Discovery.
+
+E. ESPORTS CHAMPIONSHIPS
+
+Create an attractive flagship section with:
+
+- Championship cover.
+- Championship name.
+- Season and stage.
+- Prize pool.
+- Registered teams.
+- Start date.
+- Status.
+- View Championship action.
+
+Authorized Admins and Organizers can manage championship cover images.
+
+F. MATCH MODES
+
+Display all 14 official modes:
+
+1. BR Full Map
+2. BR Survival
+3. BR Rush
+4. Only UMP
+5. Free Match
+6. CS 1v1
+7. CS 2v2
+8. CS 4v4
+9. CS 1 Tap
+10. CS Match
+11. Lone Wolf 1v1
+12. Lone Wolf 2v2
+13. Lone Wolf Duos
+14. Lone Wolf Headshot
+
+Use professional custom icons or admin-uploaded thumbnails.
+
+Maintain correct mode filtering, titles, descriptions, and activation.
+
+==================================================
+6. FIND A TEAM — TEAM DISCOVERY
+==================================================
+
+Create a dedicated professional Team Discovery screen.
+
+Include:
+
+- Team search.
+- Game mode filters.
+- Player role filters.
+- Recruitment status filters.
+- Attractive team listing cards.
+
+STRICT IMAGE REQUIREMENT:
+
+Team cards must display ONLY the actual team logo.
+
+Team profiles must also display ONLY the actual team logo.
+
+Never add a separate team cover image or banner.
+
+Team cards show:
+
+- Team logo.
+- Team name and tag.
+- Leader IGN.
+- Game mode.
+- Team type.
+- Recruitment status.
+- Required roles.
+- Current members.
+- Maximum members.
+- Open slots.
+- View Team action.
+
+TEAM PROFILE:
+
+- Larger team logo.
+- Team name and description.
+- Team leader information.
+- Actual member roster.
+- Actual member profile pictures.
+- Assigned roles.
+- Required roles.
+- Vacant positions.
+- Game mode.
+- Team format.
+- Recruitment status.
+- Request to Join.
+
+Team leader can manage:
+
+- Team logo.
+- Description.
+- Authorized roster information.
+- Member roles.
+- Recruitment requirements.
+- Open positions.
+- Join requests.
+
+JOIN REQUEST FLOW:
+
+1. Player opens a team profile.
+2. Player reviews the roster and requirements.
+3. Player sends a join request.
+4. Team leader receives the request.
+5. Leader accepts or declines.
+6. Accepted player becomes an actual team member.
+
+Enforce membership capacity and prevent duplicate requests and concurrent overfilling.
+
+==================================================
+7. RECRUIT PLAYERS — PLAYER DISCOVERY
+==================================================
+
+Keep individual player recruitment separate from team recruitment.
+
+Display real registered players only.
+
+Player cards:
+
+- Actual DP.
+- IGN.
+- UID where authorized.
+- Preferred role.
+- Preferred game mode.
+- Skills/playstyle tags.
+- Availability.
+- Real statistics when available.
+- View Profile.
+- Invite Player.
+
+Player profiles must use actual backend data.
+
+Allow users to create and edit their own Player Availability Card.
+
+Do not invent player statistics or ranks.
+
+Respect user privacy and authorization.
+
+==================================================
+8. MATCHES AND TOURNAMENT EXPERIENCE
+==================================================
+
+Refine the Matches destination.
+
+Include:
+
+- Upcoming tournaments.
+- Live tournaments.
+- My Matches.
+- Completed tournaments.
+- Search and filters.
+- Tournament details.
+- Registration.
+- Slot availability.
+- Entry fee.
+- Prize pool.
+- Start time.
+- Organizer details.
+- Rules.
+- Results.
+
+Registration actions:
+
+Before registration:
+Join Tournament.
+
+After successful registration but before room credentials are released:
+Waiting for Credentials.
+
+After authorized credential release:
+View Credentials.
+
+Never expose room credentials to unauthorized users.
+
+Preserve all existing tournament registration, wallet deduction, cancellation, refund, and result logic.
+
+==================================================
+9. TOURNAMENT CREATION WIZARD
+==================================================
+
+Preserve the existing seven-step wizard and all ten configuration areas:
+
+1. Basic Information
+2. Entry and Timing
+3. Match Schedule
+4. Mode-Specific Settings
+5. Slots and Participants
+6. Scoring and Points
+7. Prize and Rewards
+8. Room Configuration
+9. Rules and Eligibility
+10. Review and Publish
+
+Requirements:
+
+- Clear step indicator.
+- Professional form layout.
+- Logical field grouping.
+- Appropriate input controls.
+- Mode-aware configuration.
+- Presets for all 14 modes.
+- Validation messages.
+- Complete review summary.
+
+Preserve existing Version 1.3 options and business logic.
+
+==================================================
+10. ESPORTS CHAMPIONSHIP HUB
+==================================================
+
+Preserve the existing eight sections:
+
+1. Overview
+2. Participating Teams
+3. Stages
+4. Match Schedule
+5. Standings
+6. Results
+7. Prize Pool
+8. Rules
+
+Improve the visual experience:
+
+- Attractive championship cover.
+- Clear title and season.
+- Organizer identity.
+- Status.
+- Stage progression.
+- Team logos.
+- Match schedule.
+- Standings.
+- Match-by-match results.
+- Cumulative points.
+- Prize distribution.
+
+Support multiple stages and matches.
+
+Use actual championship and scoring data.
+
+==================================================
+11. CHAT — GOOGLE MESSAGES-INSPIRED REDESIGN
+==================================================
+
+THIS IS A HIGH-PRIORITY VERSION 2.2 REQUIREMENT.
+
+Redesign the Chat section and especially Personal/Friend Chat using the visual interaction principles of Google Messages (Google Messenger).
+
+The goal is to make chatting feel familiar, modern, clean, intuitive, and comfortable.
+
+IMPORTANT:
+
+Use Google Messages as a design reference only.
+
+Do not copy Google's logo, brand identity, proprietary assets, or exact application screens.
+
+Create a Revora-branded messaging experience inspired by its clean conversation-based interface.
+
+PRESERVE THE EXISTING CHAT BACKEND, SUPABASE TABLES, MESSAGING LOGIC, FRIEND SYSTEM, AND SECURITY.
+
+A. CHAT MAIN SCREEN
+
+The main Chat screen must have a clean messaging-app layout.
+
+Top area:
+
+- Clear Chat title.
+- Search conversations/players.
+- Friend requests icon with unread/pending count.
+- Appropriate additional actions.
+
+Below the top area, provide clearly accessible categories:
+
+- Global
+- Personal
+- Squads
+
+Keep Support Desk separate from Community Chat, as it is currently designed.
+
+Do not mix support tickets into personal conversations.
+
+B. PERSONAL / FRIEND CHAT — GOOGLE MESSAGES STYLE
+
+This is the most important part of the messaging redesign.
+
+The Personal tab should feel like a modern messaging application.
+
+CONVERSATION LIST:
+
+Display actual existing one-to-one conversations in a clean vertical conversation list.
+
+Each conversation row should contain:
+
+- Circular actual player DP.
+- Player IGN.
+- Latest message preview.
+- Last message timestamp.
+- Unread message indicator/count.
+- Subtle online indicator only when actual online status is supported.
+- Clear visual separation between conversations.
+
+Use comfortable spacing and readable text.
+
+Do not use oversized decorative cards.
+
+Do not show fake conversations.
+
+CONVERSATION OPENING:
+
+When the user taps a conversation, open a dedicated full-screen one-to-one chat interface.
+
+CHAT HEADER:
+
+- Back navigation.
+- Actual player DP.
+- Player IGN.
+- Relevant authorized profile information.
+- Appropriate conversation actions.
+
+MESSAGE AREA:
+
+Use clean, familiar messaging bubbles inspired by Google Messages.
+
+Requirements:
+
+- Sent messages aligned to the right.
+- Received messages aligned to the left.
+- Blue or restrained primary-color treatment for sent messages.
+- Neutral readable surface for received messages.
+- Comfortable bubble padding.
+- Appropriate corner shapes.
+- Readable message text.
+- Small, subtle timestamps.
+- Date separators where useful.
+- Consecutive message grouping.
+- Actual sender avatars where appropriate.
+- Clear visual distinction between sender and receiver.
+
+Do not make message bubbles excessively large or excessively rounded.
+
+MESSAGE COMPOSER:
+
+At the bottom of the conversation screen, provide a modern message input bar.
+
+It should include:
+
+- Text input.
+- Clear placeholder such as "Message".
+- Send button.
+- Proper keyboard handling.
+- Multiline text support where appropriate.
+- Disabled send state when the message is empty.
+- Loading state while sending.
+- Error handling if sending fails.
+
+The composer must remain accessible above the keyboard.
+
+Do not allow the keyboard to cover the input or latest messages.
+
+MESSAGE STATES:
+
+Where supported by the existing backend, display:
+
+- Sending.
+- Sent.
+- Delivered.
+- Read.
+
+Do not display delivery/read states unless they are actually supported by the data model and backend.
+
+CHAT EXPERIENCE:
+
+- Automatically scroll to the latest message when appropriate.
+- Preserve scroll position when loading older messages.
+- Handle pagination if supported.
+- Avoid duplicate messages.
+- Display useful empty states.
+- Display retry options for failed sends.
+- Update unread counts correctly.
+- Keep conversations responsive.
+
+C. FRIEND SYSTEM
+
+Preserve and improve the existing friend management system.
+
+Provide:
+
+- Search players by IGN or UID.
+- Player DP preview.
+- IGN and authorized UID.
+- Preferred mode.
+- Send Friend Request.
+- Accept Request.
+- Reject Request.
+- Cancel Sent Request where supported.
+- Block/Unblock.
+
+Friend requests should have a clear and understandable interface.
+
+Opening an accepted friend's conversation should launch their one-to-one Personal Chat.
+
+Prevent duplicate friend requests.
+
+Respect existing blocking behavior.
+
+Only authorized users should be able to read their conversations.
+
+D. PERSONAL CHAT NAVIGATION
+
+The Personal tab should make it easy to:
+
+- Find existing conversations.
+- Start a conversation with an accepted friend.
+- Open pending friend requests.
+- Search for a player.
+- Return to the conversation list.
+- Continue previous conversations.
+
+Do not force users to navigate through unnecessary profile screens before opening an existing conversation.
+
+E. GLOBAL CHAT
+
+Retain the existing Global Community Chat functionality.
+
+Apply the same messaging visual language:
+
+- Clean header.
+- Readable message stream.
+- Sender DP.
+- Sender IGN.
+- Message grouping.
+- Timestamps.
+- Message composer.
+- Unread indicators where applicable.
+
+Global Chat must remain a shared community conversation, not a collection of private chats.
+
+F. SQUADS CHAT
+
+Retain private team messaging.
+
+Header:
+
+- Actual team logo.
+- Team name.
+- Team tag.
+- Authorized member count.
+
+Display actual accepted team members and their messages.
+
+Use familiar message bubbles and a clean message composer.
+
+Only actual authorized team members may access the private squad conversation.
+
+G. SUPPORT DESK
+
+Keep Support Desk separate from Global, Personal, and Squads.
+
+Preserve existing support ticket functionality.
+
+H. CHAT PRIVACY AND SECURITY
+
+This is mandatory.
+
+- Never expose private mobile numbers.
+- Never allow users to read another user's private conversations.
+- Never expose unauthorized profile details.
+- Preserve existing Supabase RLS policies.
+- Verify sender/receiver authorization.
+- Verify team membership before granting team-chat access.
+- Validate message ownership and permissions on the backend.
+
+Do not weaken RLS to make the UI work.
+
+I. CHAT RESPONSIVENESS
+
+Ensure the chat works properly on small Android screens.
+
+Test:
+
+- Keyboard opening.
+- Keyboard closing.
+- Sending messages.
+- Long messages.
+- Conversation scrolling.
+- New incoming messages.
+- Unread counts.
+- Back navigation.
+- Light Mode.
+- Dark Mode.
+
+The final result should feel like a polished modern messaging app inside Revora.
+
+==================================================
+12. WALLET
+==================================================
+
+Improve the Wallet screen visually without changing financial logic.
+
+Display:
+
+- Balance.
+- Deposit.
+- Withdraw.
+- Transaction history.
+- Pending transactions.
+- Deposit status.
+- Withdrawal status.
+
+Preserve existing UTR verification, payment proof, admin approvals, withdrawal processing, and ledger functionality.
+
+Do not modify wallet calculations or financial RPCs for visual purposes.
+
+==================================================
+13. PROFILE AND SETTINGS
+==================================================
+
+Refine the existing Profile screen.
+
+Maintain:
+
+- Actual player DP.
+- IGN.
+- UID.
+- Player role.
+- Preferred mode.
+- Statistics.
+- Match history where available.
+- Wallet shortcut.
+- Notification settings.
+- Theme settings.
+- FAQ.
+- About Revora.
+- Social links.
+- Account settings.
+
+Keep profile editing functional.
+
+Do not expose private information.
+
+==================================================
+14. ADMIN AND ORGANIZER CONTROL CENTER
+==================================================
+
+Preserve all nine modules:
+
+1. Tournament Management
+2. Championship Management
+3. Results & Scoring
+4. Player & Team Management
+5. Wallet & Payments
+6. Communication & Content
+7. Community & Support
+8. Configuration
+9. Activity & Audit Logs
+
+Improve visual hierarchy, quick actions, search, filters, and status indicators.
+
+Tournament categories:
+
+- Current/Live.
+- Upcoming.
+- Completed.
+- Cancelled.
+
+Permissions:
+
+USER:
+No management controls.
+
+ORGANIZER:
+Only authorized organizer functionality and assigned tournaments/championships.
+
+ADMIN:
+Full authorized administrative access.
+
+Enforce permissions on the backend, not only through UI visibility.
+
+==================================================
+15. GLOBAL LIGHT AND DARK THEME
+==================================================
+
+Preserve the existing semantic color system.
+
+LIGHT MODE:
+
+Background: #FFFFFF
+Surface: #FAFAFA
+Primary Text: #262626
+Secondary Text: #595959
+Tertiary Text: #737373
+Divider: #DBDBDB
+Primary Action: #0095F6
+Button Text: #FFFFFF
+
+DARK MODE:
+
+Background: #121212
+Surface: #1E1E1E
+Primary Text: #FFFFFF
+Secondary Text: #D0D0D0
+Tertiary Text: #A3A3A3
+Divider: #383838
+Primary Action: #168FF0
+Button Text: #FFFFFF
+
+Apply consistent theming to all screens, dialogs, inputs, message bubbles, chat composer, icons, filters, tables, and empty/loading/error states.
+
+Ensure chat message bubbles have sufficient contrast in both themes.
+
+Do not introduce random hardcoded colors.
+
+==================================================
+16. IMAGE HANDLING AND STORAGE
+==================================================
+
+Preserve:
+
+- RevoraNetworkImage.
+- RevoraAvatarImage.
+- RevoraTeamLogoImage.
+- Existing URL normalization.
+- Coil caching.
+
+Verify image loading for:
+
+- Home banners.
+- Find Your Squad square images.
+- Championship covers.
+- Match Mode thumbnails.
+- Tournament images.
+- Team logos.
+- Player DPs.
+- Chat avatars.
+- Friend request avatars.
+
+Use correct image aspect ratios and fallback states.
+
+Do not make private buckets public.
+
+==================================================
+17. TECHNICAL SAFETY
+==================================================
+
+This is an existing production-oriented application.
+
+STRICTLY DO NOT:
+
+- Delete existing tables.
+- Drop existing columns.
+- Reset production data.
+- Recreate user accounts.
+- Modify wallet balances.
+- Break tournament registrations.
+- Break Firebase notifications.
+- Break Supabase authentication.
+- Break deep links.
+- Break Room database compatibility.
+- Replace branding or typography.
+- Add fake production users or teams.
+- Add demo content.
+- Disable security policies.
+- Weaken RLS.
+- Expose private user data.
+
+Database changes:
+
+Only make additive, backward-compatible changes when necessary.
+
+Before any database change:
+
+1. Inspect the actual schema.
+2. Check whether the required table or field already exists.
+3. Avoid duplicates.
+4. Prepare safe migrations.
+5. Never execute destructive SQL.
+6. Do not assume a local migration has already been applied to Supabase.
+
+Room database:
+
+Preserve existing schema compatibility.
+
+Do not introduce destructive migration fallbacks.
+
+Do not change database versions unnecessarily.
+
+==================================================
+18. IMPLEMENTATION QUALITY AND TESTING
+==================================================
+
+Use the existing Android architecture and reusable Compose components.
+
+Avoid duplicate implementations.
+
+Verify:
+
+- Correct navigation.
+- Back navigation.
+- Loading states.
+- Error handling.
+- No clipped filters.
+- No overlapping components.
+- Proper touch targets.
+- Responsive layouts.
+- Proper scrolling.
+- Correct image rendering.
+- Complete Light/Dark support.
+- Chat keyboard behavior.
+- Message sending and receiving.
+- Conversation privacy.
+- Friend request functionality.
+- Squad-chat authorization.
+
+Run available checks:
+
+- Android compilation.
+- Existing unit tests.
+- Existing Robolectric tests.
+- Navigation tests.
+- Theme tests.
+- Image component tests.
+- Tournament regression tests.
+- Wallet regression tests.
+- Room compatibility tests.
+- Firebase notification tests.
+- Chat messaging tests.
+- Friend request tests.
+- Chat RLS/security tests where available.
+
+Fix failures introduced by your modifications.
+
+Never claim a test passed unless it was actually executed successfully.
+
+==================================================
+19. FINAL ACCEPTANCE CHECKLIST
+==================================================
+
+[ ] Existing Revora branding unchanged.
+[ ] Existing app font unchanged.
+[ ] Exactly five bottom navigation icons.
+[ ] No bottom navigation text labels.
+[ ] Premium Home screen.
+[ ] Functional 16:9 banner carousel.
+[ ] Two independent square Find Your Squad image cards.
+[ ] Admin can manage both square card images.
+[ ] Team cards show only team logos.
+[ ] Team profiles show only team logos.
+[ ] Player cards show actual DPs.
+[ ] All 14 Match Modes work.
+[ ] Professional consistent icon family.
+[ ] Tournament Hub works.
+[ ] Tournament wizard works.
+[ ] Championship Hub works.
+[ ] Google Messages-inspired Personal Chat.
+[ ] Google Messages-inspired conversation list.
+[ ] Dedicated one-to-one conversation screen.
+[ ] Modern message bubbles.
+[ ] Proper bottom message composer.
+[ ] Correct keyboard handling.
+[ ] Friend requests and player search work.
+[ ] Global Chat works.
+[ ] Squads Chat works.
+[ ] Support Desk remains separate.
+[ ] Private messages remain private.
+[ ] Wallet functionality unchanged.
+[ ] Profile functionality intact.
+[ ] Admin/Organizer permissions secure.
+[ ] Light Mode works everywhere.
+[ ] Dark Mode works everywhere.
+[ ] Images load correctly.
+[ ] Supabase production data preserved.
+[ ] Room database compatibility preserved.
+[ ] Firebase notifications continue working.
+[ ] Existing Version 1.3 and Version 2.1 features preserved.
+
+==================================================
+20. FINAL IMPLEMENTATION REPORT
+==================================================
+
+After implementing Version 2.2, provide a detailed report containing:
+
+1. Initial audit findings.
+2. Screens redesigned.
+3. Icon components created.
+4. Home screen improvements.
+5. Team Discovery improvements.
+6. Player Discovery improvements.
+7. Tournament improvements.
+8. Championship improvements.
+9. Chat redesign details.
+10. Personal/Friend Chat Google Messages-inspired improvements.
+11. Friend system improvements.
+12. Wallet and Profile verification.
+13. Admin/Organizer improvements.
+14. Light/Dark theme verification.
+15. Files created.
+16. Files modified.
+17. Database changes, if any.
+18. RLS/security changes, if any.
+19. Compilation results.
+20. Unit and regression test results.
+21. Remaining issues.
+
+Clearly distinguish implemented features from pending features.
+
+Do not claim Supabase production migrations were executed unless they actually were.
+
+==================================================
+FINAL INSTRUCTION
+==================================================
+
+Implement REVORA VERSION 2.2 directly in the existing Version 2.1 codebase.
+
+The most important visual priorities are:
+
+1. Premium Home Screen.
+2. Professional icon system.
+3. Image-led Find Your Squad experience.
+4. Attractive Championship experience.
+5. Google Messages-inspired Personal/Friend Chat.
+6. Consistent Global and Squads messaging experience.
+7. Complete Light/Dark Mode consistency.
+
+Preserve all existing production functionality, backend logic, data, branding, security, wallet integrity, and notifications.
+
+Do not perform an unnecessary rebuild.
+
+Do not provide only recommendations. Implement the changes, run the available tests, and provide the actual implementation report.

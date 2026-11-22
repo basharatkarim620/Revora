@@ -81,8 +81,15 @@ fun MyGamesScreen(viewModel: ArenaXViewModel) {
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Registered Matches, 1: Past Results
 
-    val registeredTournamentMap = remember(allTournaments, userRegistrations) {
-        userRegistrations.associateWith { reg ->
+    val activeRegistrations = remember(userRegistrations, allTournaments) {
+        userRegistrations.filter { reg ->
+            val tour = allTournaments.firstOrNull { it.id == reg.tournamentId }
+            reg.status != "CANCELLED" && tour != null && tour.status !in listOf("CANCELLED", "DELETED", "ABANDONED")
+        }
+    }
+
+    val registeredTournamentMap = remember(allTournaments, activeRegistrations) {
+        activeRegistrations.associateWith { reg ->
             allTournaments.firstOrNull { it.id == reg.tournamentId }
         }
     }
@@ -119,7 +126,7 @@ fun MyGamesScreen(viewModel: ArenaXViewModel) {
                     onClick = { selectedTab = 0 },
                     text = {
                         Text(
-                            text = "REGISTERED (${userRegistrations.size})",
+                            text = "REGISTERED (${activeRegistrations.size})",
                             fontWeight = FontWeight.Bold,
                             color = if (selectedTab == 0) FireOrange else appColors.textSecondary
                         )
@@ -145,7 +152,7 @@ fun MyGamesScreen(viewModel: ArenaXViewModel) {
 
         if (selectedTab == 0) {
             // REGISTERED MATCHES LIST
-            if (userRegistrations.isEmpty()) {
+            if (activeRegistrations.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -169,7 +176,7 @@ fun MyGamesScreen(viewModel: ArenaXViewModel) {
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Join an ongoing Free Fire tournament from the Tournaments tab to reserve your slot.",
+                            text = "Join an ongoing esports tournament from the Matches tab to reserve your slot.",
                             style = MaterialTheme.typography.bodySmall.copy(color = appColors.textSecondary),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
@@ -187,7 +194,7 @@ fun MyGamesScreen(viewModel: ArenaXViewModel) {
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(userRegistrations) { reg ->
+                    items(activeRegistrations) { reg ->
                         val tour = registeredTournamentMap[reg]
                         if (tour != null) {
                             val matchesForTour = allMatches.filter { it.tournamentId == tour.id }
@@ -459,7 +466,7 @@ private fun MatchResultLeaderboardRow(result: TournamentResultEntity) {
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
                                 Text(
-                                    text = "BOOYAH",
+                                    text = "VICTORY",
                                     fontWeight = FontWeight.Black,
                                     fontSize = 8.sp,
                                     color = VoidBlack

@@ -60,6 +60,7 @@ data class RewardBreakdown(
 
 /**
  * Verified result item for a match participant.
+ * Immutable so replacements inside Compose SnapshotStateList immediately trigger recomposition.
  */
 data class ParticipantResultState(
     val userId: String,
@@ -69,13 +70,60 @@ data class ParticipantResultState(
     val playerIgn: String,
     val playerUid: String,
     val slotNumber: Int,
-    var rank: Int,
-    var kills: Int,
-    var placementRewardAc: Int = 0,
-    var killRewardAc: Int = 0,
-    var totalRewardAc: Int = 0,
-    var payoutStatus: String = "PENDING", // PENDING, DISTRIBUTED, SKIPPED_ZERO, FAILED
-    var statusNote: String = ""
+    val rank: Int,
+    val kills: Int,
+    val placementRewardAc: Int = 0,
+    val killRewardAc: Int = 0,
+    val totalRewardAc: Int = 0,
+    val payoutStatus: String = "PENDING", // PENDING, DRAFT, DISTRIBUTED, SKIPPED_ZERO, FAILED
+    val statusNote: String = ""
+) {
+    fun withRecalculatedRewards(
+        config: TournamentRewardConfig,
+        newRank: Int = rank,
+        newKills: Int = kills
+    ): ParticipantResultState {
+        val safeRank = maxOf(1, newRank)
+        val safeKills = maxOf(0, newKills)
+        val breakdown = MatchRewardCalculator.calculate(config, safeRank, safeKills)
+        return copy(
+            rank = safeRank,
+            kills = safeKills,
+            placementRewardAc = breakdown.placementRewardAc,
+            killRewardAc = breakdown.killRewardAc,
+            totalRewardAc = breakdown.totalRewardAc
+        )
+    }
+}
+
+/**
+ * Represents a single configured placement reward entry for player-facing UI.
+ */
+data class PlacementPrizeDisplayItem(
+    val rank: Int,
+    val label: String,
+    val amountAc: Int,
+    val amountInr: Double,
+    val formattedInr: String
+)
+
+/**
+ * Clean, player-facing prize pool & per-kill bounty preview derived from the saved tournament configuration.
+ * Never exposes internal JSON or raw database metadata.
+ */
+data class TournamentPrizePreview(
+    val totalPrizePoolInr: Double,
+    val formattedTotalPrizePool: String,
+    val enablePlacementRewards: Boolean,
+    val placementItems: List<PlacementPrizeDisplayItem>,
+    val enablePerKillReward: Boolean,
+    val perKillAc: Int,
+    val perKillInr: Double,
+    val formattedPerKill: String,
+    val killCap: Int,
+    val rewardScope: String,
+    val perKillSummaryText: String,
+    val cleanNotes: String
 )
 
 object MatchRewardCalculator {
@@ -85,24 +133,123 @@ object MatchRewardCalculator {
         isLenient = true
     }
 
+    private val internalJsonKeyMarkers = listOf(
+        "enable_placement_rewards",
+        "placement_rewards",
+        "enable_per_kill_reward",
+        "per_kill_ac",
+        "per_kill_cap"
+    )
+
     /**
-     * Parses the tournament reward configuration from the tournament entity.
-     * Inspects `rewardNotes` for structured JSON, falling back gracefully to legacy fields.
+     * Formats an INR value cleanly without trailing ".0" (e.g., 300.0 -> "300", 12.5 -> "12.5").
      */
-    fun parseConfig(tournament: TournamentEntity): TournamentRewardConfig {
-        val raw = tournament.rewardNotes.trim()
-        if (raw.startsWith("{") && raw.endsWith("}")) {
+    fun formatInrAmount(amountInr: Double): String {
+        val safe = maxOf(0.0, amountInr)
+        val roundedInt = kotlin.math.round(safe).toLong()
+        return if (kotlin.math.abs(safe - roundedInt.toDouble()) < 0.005) {
+            roundedInt.toString()
+        } else {
+            String.format(java.util.Locale.US, "%.1f", safe).removeSuffix(".0")
+        }
+    }
+
+    /**
+     * Converts a 1-indexed numeric rank into a human-readable placement label ("1st Place", "2nd Place", etc.).
+     */
+    fun formatOrdinalRankLabel(rank: Int): String {
+        val mod100 = rank % 100
+        val suffix = if (mod100 in 11..13) {
+            "th"
+        } else {
+            when (rank % 10) {
+                1 -> "st"
+                2 -> "nd"
+                3 -> "rd"
+                else -> "th"
+            }
+        }
+        return "${rank}${suffix} Place"
+    }
+
+    /**
+     * Extracts a JSON object substring `{...}` from a string if present, or null if none exists.
+     */
+    private fun extractEmbeddedJsonObject(raw: String): String? {
+        val trimmed = raw.trim()
+        val firstBrace = trimmed.indexOf('{')
+        val lastBrace = trimmed.lastIndexOf('}')
+        if (firstBrace >= 0 && lastBrace > firstBrace) {
+            return trimmed.substring(firstBrace, lastBrace + 1)
+        }
+        return null
+    }
+
+    /**
+     * Extracts human-readable reward notes while stripping any raw JSON configuration objects
+     * or internal database key-value metadata.
+     */
+    fun extractCleanNotes(rawNotes: String): String {
+        val trimmed = rawNotes.trim()
+        if (trimmed.isEmpty()) return ""
+
+        val jsonCandidate = extractEmbeddedJsonObject(trimmed)
+        if (jsonCandidate != null) {
             try {
-                val element = jsonParser.parseToJsonElement(raw).jsonObject
+                val obj = jsonParser.parseToJsonElement(jsonCandidate).jsonObject
+                val innerNotes = obj["notes"]?.jsonPrimitive?.content?.trim().orEmpty()
+                if (innerNotes.isNotEmpty() && !innerNotes.startsWith("{") &&
+                    internalJsonKeyMarkers.none { innerNotes.contains(it, ignoreCase = true) }
+                ) {
+                    return innerNotes
+                }
+                val prefix = trimmed.substring(0, trimmed.indexOf('{')).trim()
+                if (prefix.isNotEmpty() && internalJsonKeyMarkers.none { prefix.contains(it, ignoreCase = true) }) {
+                    return prefix
+                }
+                return ""
+            } catch (_: Exception) {
+                // If malformed JSON, strip from '{' onwards so raw JSON never leaks to UI
+                val beforeBrace = trimmed.substringBefore('{').trim()
+                return if (internalJsonKeyMarkers.none { beforeBrace.contains(it, ignoreCase = true) }) {
+                    beforeBrace
+                } else {
+                    ""
+                }
+            }
+        }
+
+        if (internalJsonKeyMarkers.any { trimmed.contains(it, ignoreCase = true) }) {
+            return ""
+        }
+        return trimmed
+    }
+
+    /**
+     * Parses structured JSON or fallback fields into an authoritative [TournamentRewardConfig].
+     */
+    fun parseConfigFromRaw(
+        rawNotes: String,
+        prizePoolInr: Double,
+        firstPrizeInr: Double,
+        secondPrizeInr: Double,
+        enablePerKillFallback: Boolean,
+        rewardPerKillInr: Double,
+        rewardCapKillsFallback: Int
+    ): TournamentRewardConfig {
+        val jsonCandidate = extractEmbeddedJsonObject(rawNotes)
+        if (jsonCandidate != null) {
+            try {
+                val element = jsonParser.parseToJsonElement(jsonCandidate).jsonObject
                 val enablePlacement = element["enable_placement_rewards"]?.jsonPrimitive?.booleanOrNull
-                    ?: (tournament.prizePool > 0)
+                    ?: (prizePoolInr > 0.0)
                 val enablePerKill = element["enable_per_kill_reward"]?.jsonPrimitive?.booleanOrNull
-                    ?: tournament.enablePerKillReward
+                    ?: enablePerKillFallback
                 val perKillAc = element["per_kill_ac"]?.jsonPrimitive?.intOrNull
-                    ?: (tournament.rewardPerKill * 10).toInt()
+                    ?: kotlin.math.round(rewardPerKillInr * 10.0).toInt()
                 val perKillCap = element["per_kill_cap"]?.jsonPrimitive?.intOrNull
-                    ?: tournament.rewardCapKills
-                val notes = element["notes"]?.jsonPrimitive?.content ?: tournament.rewardNotes
+                    ?: rewardCapKillsFallback
+                val cleanNotes = extractCleanNotes(rawNotes)
 
                 val placementsMap = mutableMapOf<Int, Int>()
                 val placementsObj = element["placement_rewards"]?.jsonObject
@@ -114,45 +261,137 @@ object MatchRewardCalculator {
                             placementsMap[rankKey] = maxOf(0, rewardVal)
                         }
                     }
-                }
-
-                // If JSON had no placement rewards, populate from first/second prize
-                if (placementsMap.isEmpty()) {
-                    val p1 = (tournament.firstPrize * 10).toInt()
-                    val p2 = (tournament.secondPrize * 10).toInt()
+                } else if (enablePlacement) {
+                    val p1 = kotlin.math.round(firstPrizeInr * 10.0).toInt()
+                    val p2 = kotlin.math.round(secondPrizeInr * 10.0).toInt()
                     if (p1 > 0) placementsMap[1] = p1
                     if (p2 > 0) placementsMap[2] = p2
                 }
 
                 return TournamentRewardConfig(
                     enablePlacementRewards = enablePlacement,
-                    placementRewards = placementsMap,
-                    enablePerKillReward = enablePerKill,
-                    perKillAc = maxOf(0, perKillAc),
-                    maxEligibleKillsCap = maxOf(1, perKillCap),
-                    notes = notes
+                    placementRewards = if (enablePlacement) placementsMap else emptyMap(),
+                    enablePerKillReward = enablePerKill && perKillAc > 0,
+                    perKillAc = if (enablePerKill) maxOf(0, perKillAc) else 0,
+                    maxEligibleKillsCap = maxOf(0, perKillCap),
+                    notes = cleanNotes
                 )
             } catch (_: Exception) {
                 // Fall back to entity properties below
             }
         }
 
-        // Default / legacy parsing from tournament properties
         val legacyPlacements = mutableMapOf<Int, Int>()
-        val p1 = (tournament.firstPrize * 10).toInt()
-        val p2 = (tournament.secondPrize * 10).toInt()
+        val p1 = kotlin.math.round(firstPrizeInr * 10.0).toInt()
+        val p2 = kotlin.math.round(secondPrizeInr * 10.0).toInt()
         if (p1 > 0) legacyPlacements[1] = p1
         if (p2 > 0) legacyPlacements[2] = p2
+        if (legacyPlacements.isEmpty() && prizePoolInr > 0.0) {
+            legacyPlacements[1] = kotlin.math.round(prizePoolInr * 10.0).toInt()
+        }
 
-        val perKillAc = (tournament.rewardPerKill * 10).toInt()
+        val perKillAc = kotlin.math.round(rewardPerKillInr * 10.0).toInt()
+        val hasPlacement = prizePoolInr > 0.0 || legacyPlacements.values.any { it > 0 }
+        val hasPerKill = enablePerKillFallback && perKillAc > 0
 
         return TournamentRewardConfig(
-            enablePlacementRewards = tournament.prizePool > 0,
-            placementRewards = legacyPlacements,
-            enablePerKillReward = tournament.enablePerKillReward,
-            perKillAc = maxOf(0, perKillAc),
-            maxEligibleKillsCap = maxOf(1, tournament.rewardCapKills),
-            notes = tournament.rewardNotes.ifBlank { "Earn ${perKillAc} AC per verified kill." }
+            enablePlacementRewards = hasPlacement,
+            placementRewards = if (hasPlacement) legacyPlacements else emptyMap(),
+            enablePerKillReward = hasPerKill,
+            perKillAc = if (hasPerKill) maxOf(0, perKillAc) else 0,
+            maxEligibleKillsCap = maxOf(0, rewardCapKillsFallback),
+            notes = extractCleanNotes(rawNotes)
+        )
+    }
+
+    /**
+     * Parses the tournament reward configuration from the tournament entity.
+     * Inspects `rewardNotes` for structured JSON, falling back gracefully to legacy fields.
+     */
+    fun parseConfig(tournament: TournamentEntity): TournamentRewardConfig {
+        return parseConfigFromRaw(
+            rawNotes = tournament.rewardNotes,
+            prizePoolInr = tournament.prizePool,
+            firstPrizeInr = tournament.firstPrize,
+            secondPrizeInr = tournament.secondPrize,
+            enablePerKillFallback = tournament.enablePerKillReward,
+            rewardPerKillInr = if (tournament.rewardPerKill > 0.0) tournament.rewardPerKill else tournament.perKillPrize,
+            rewardCapKillsFallback = tournament.rewardCapKills
+        )
+    }
+
+    /**
+     * Builds a clean, human-readable [TournamentPrizePreview] for player-facing UI.
+     * Matches the organiser's saved reward configuration and backend payout calculation.
+     */
+    fun buildPrizePreview(tournament: TournamentEntity): TournamentPrizePreview {
+        val config = parseConfig(tournament)
+        val placementItems = if (config.enablePlacementRewards) {
+            config.placementRewards.entries
+                .filter { it.key > 0 && it.value > 0 }
+                .sortedBy { it.key }
+                .map { (rank, ac) ->
+                    val inr = ac.toDouble() / 10.0
+                    PlacementPrizeDisplayItem(
+                        rank = rank,
+                        label = formatOrdinalRankLabel(rank),
+                        amountAc = ac,
+                        amountInr = inr,
+                        formattedInr = "₹${formatInrAmount(inr)}"
+                    )
+                }
+        } else {
+            emptyList()
+        }
+
+        val configuredPlacementSumInr = config.totalPlacementLiabilityAc.toDouble() / 10.0
+        val hasStructuredJson = extractEmbeddedJsonObject(tournament.rewardNotes) != null
+        val totalPrizePoolInr = when {
+            !config.enablePlacementRewards -> 0.0
+            hasStructuredJson && configuredPlacementSumInr > 0.0 -> configuredPlacementSumInr
+            tournament.prizePool > 0.0 -> tournament.prizePool
+            else -> configuredPlacementSumInr
+        }
+
+        val hasPerKill = config.enablePerKillReward && config.perKillAc > 0
+        val perKillInr = if (hasPerKill) config.perKillAc.toDouble() / 10.0 else 0.0
+        val killCap = if (hasPerKill) maxOf(0, config.maxEligibleKillsCap) else 0
+        val cleanScope = tournament.rewardScope.trim().uppercase().ifBlank { "PLAYER" }
+
+        val perKillSummary = if (hasPerKill) {
+            buildString {
+                append("Earn ₹${formatInrAmount(perKillInr)} for every confirmed kill.")
+                if (killCap > 0) {
+                    append(" Maximum $killCap kills.")
+                }
+                if (cleanScope == "TEAM" || cleanScope == "SQUAD") {
+                    append(" Credited per team.")
+                }
+            }
+        } else {
+            ""
+        }
+
+        val defaultBoilerplatePrefix = "Earn ${config.perKillAc} AC per verified kill"
+        val cleanNotes = config.notes.trim().takeIf { note ->
+            note.isNotEmpty() &&
+                !note.startsWith(defaultBoilerplatePrefix, ignoreCase = true) &&
+                !note.equals(perKillSummary, ignoreCase = true)
+        }.orEmpty()
+
+        return TournamentPrizePreview(
+            totalPrizePoolInr = totalPrizePoolInr,
+            formattedTotalPrizePool = "₹${formatInrAmount(totalPrizePoolInr)}",
+            enablePlacementRewards = config.enablePlacementRewards && placementItems.isNotEmpty(),
+            placementItems = placementItems,
+            enablePerKillReward = hasPerKill,
+            perKillAc = if (hasPerKill) config.perKillAc else 0,
+            perKillInr = perKillInr,
+            formattedPerKill = if (hasPerKill) "₹${formatInrAmount(perKillInr)}" else "None",
+            killCap = killCap,
+            rewardScope = cleanScope,
+            perKillSummaryText = perKillSummary,
+            cleanNotes = cleanNotes
         )
     }
 

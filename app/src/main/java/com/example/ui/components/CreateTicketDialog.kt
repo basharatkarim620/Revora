@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -62,11 +65,16 @@ fun CreateTicketDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
+                .imePadding()
                 .clip(RoundedCornerShape(16.dp))
                 .border(1.dp, OutlineBorder, RoundedCornerShape(16.dp)),
             color = SurfaceDark
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = "OPEN SUPPORT TICKET",
                     fontWeight = FontWeight.Black,

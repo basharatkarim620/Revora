@@ -60,6 +60,9 @@ interface ArenaXDao {
     @Query("DELETE FROM tournaments WHERE id NOT IN (:ids)")
     suspend fun deleteTournamentsNotIn(ids: List<String>)
 
+    @Query("DELETE FROM tournaments WHERE id = :tournamentId")
+    suspend fun deleteTournamentById(tournamentId: String)
+
     @androidx.room.Transaction
     suspend fun reconcileTournaments(tournaments: List<TournamentEntity>) {
         if (tournaments.isEmpty()) {
@@ -76,10 +79,10 @@ interface ArenaXDao {
     @Query("UPDATE tournaments SET status = :status WHERE id = :tournamentId")
     suspend fun updateTournamentStatus(tournamentId: String, status: String)
 
-    @Query("UPDATE tournaments SET roomId = NULL, roomPassword = NULL WHERE id = :tournamentId")
+    @Query("UPDATE tournaments SET roomId = NULL, roomPassword = NULL, roomReleased = 0 WHERE id = :tournamentId")
     suspend fun clearTournamentRoomCredentials(tournamentId: String)
 
-    @Query("UPDATE tournaments SET roomId = NULL, roomPassword = NULL")
+    @Query("UPDATE tournaments SET roomId = NULL, roomPassword = NULL, roomReleased = 0")
     suspend fun clearAllTournamentRoomCredentials()
 
     @Query("UPDATE tournament_matches SET status = :status WHERE id = :matchId")
@@ -94,7 +97,7 @@ interface ArenaXDao {
     @Query("UPDATE tournament_matches SET roomId = NULL, roomPassword = NULL, isRoomPublished = 0")
     suspend fun clearAllMatchRoomCredentials()
 
-    @Query("UPDATE registrations SET status = 'CANCELLED', paymentStatus = 'REFUNDED' WHERE tournamentId = :tournamentId")
+    @Query("UPDATE registrations SET status = 'CANCELLED', paymentStatus = CASE WHEN paymentStatus = 'FREE' OR entryFeePaid <= 0 THEN 'FREE' ELSE 'REFUNDED' END WHERE tournamentId = :tournamentId")
     suspend fun cancelTournamentRegistrations(tournamentId: String)
 
     @Query("SELECT COUNT(*) FROM tournaments")
@@ -244,6 +247,9 @@ interface ArenaXDao {
     @Query("SELECT * FROM registrations WHERE userId = :userId ORDER BY registeredAt DESC")
     fun getRegistrationsForUser(userId: String): Flow<List<RegistrationEntity>>
 
+    @Query("SELECT * FROM registrations ORDER BY registeredAt DESC")
+    suspend fun getAllRegistrationsOnce(): List<RegistrationEntity>
+
     @Query("SELECT * FROM registrations WHERE tournamentId = :tournamentId ORDER BY slotNumber ASC")
     fun getRegistrationsForTournament(tournamentId: String): Flow<List<RegistrationEntity>>
 
@@ -390,6 +396,9 @@ interface ArenaXDao {
     @Query("SELECT * FROM team_members")
     fun getAllTeamMembers(): Flow<List<TeamMemberEntity>>
 
+    @Query("SELECT * FROM team_members")
+    suspend fun getAllTeamMembersOnce(): List<TeamMemberEntity>
+
     @Query("SELECT * FROM team_members WHERE teamId = :teamId")
     fun getTeamMembers(teamId: String): Flow<List<TeamMemberEntity>>
 
@@ -409,11 +418,31 @@ interface ArenaXDao {
     @Query("SELECT * FROM chat_messages WHERE channelType = :type AND channelId = :channelId ORDER BY timestamp ASC")
     fun getMessages(type: String, channelId: String): Flow<List<ChatMessageEntity>>
 
+    @Query("SELECT * FROM chat_messages WHERE channelType = :type ORDER BY timestamp ASC")
+    fun getMessagesByType(type: String): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT * FROM chat_messages WHERE id = :messageId LIMIT 1")
+    suspend fun getChatMessageByIdOnce(messageId: String): ChatMessageEntity?
+
+    @Query("SELECT * FROM chat_messages WHERE isDeleted = 1")
+    suspend fun getDeletedChatMessagesOnce(): List<ChatMessageEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChatMessage(message: ChatMessageEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChatMessages(messages: List<ChatMessageEntity>)
+
+    @Query("UPDATE chat_messages SET isDeleted = 1, message = :placeholder, imageUrl = NULL, thumbnailUrl = NULL, deletedAt = :deletedAt, deletedBy = :deletedBy WHERE id = :messageId")
+    suspend fun markChatMessageDeleted(
+        messageId: String,
+        deletedAt: Long = System.currentTimeMillis(),
+        deletedBy: String? = null,
+        placeholder: String = "This message was deleted by the user."
+    )
+
+    @Query("DELETE FROM chat_messages WHERE id = :messageId")
+    suspend fun deleteChatMessageById(messageId: String)
 
     // --- Support Tickets ---
     @Query("SELECT * FROM support_tickets WHERE id = :ticketId LIMIT 1")
@@ -472,6 +501,9 @@ interface ArenaXDao {
 
     @Query("SELECT * FROM tournament_results ORDER BY rank ASC")
     fun getAllResults(): Flow<List<TournamentResultEntity>>
+
+    @Query("SELECT * FROM tournament_results ORDER BY rank ASC")
+    suspend fun getAllResultsOnce(): List<TournamentResultEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertResults(results: List<TournamentResultEntity>)
@@ -734,6 +766,12 @@ interface ArenaXDao {
     @Query("DELETE FROM chat_messages WHERE channelType = 'SUPPORT' AND channelId NOT IN (SELECT id FROM support_tickets WHERE userId = :userId)")
     suspend fun deleteSupportMessagesNotOwnedBy(userId: String)
 
+    @Query("DELETE FROM chat_messages WHERE channelType = 'DIRECT' AND senderId != :userId AND LOWER(channelId) NOT LIKE '%' || LOWER(:userId) || '%'")
+    suspend fun deleteDirectMessagesNotOwnedBy(userId: String)
+
+    @Query("DELETE FROM user_notifications WHERE userId != :userId")
+    suspend fun deleteNotificationsNotOwnedBy(userId: String)
+
     @androidx.room.Transaction
     suspend fun purgeNonOwnedUserRecords(userId: String) {
         deleteWalletAccountsNotOwnedBy(userId)
@@ -743,7 +781,38 @@ interface ArenaXDao {
         deleteRefundRequestsNotOwnedBy(userId)
         deleteTicketsNotOwnedBy(userId)
         deleteSupportMessagesNotOwnedBy(userId)
+        deleteDirectMessagesNotOwnedBy(userId)
+        deleteNotificationsNotOwnedBy(userId)
     }
+
+    // --- User Notifications ---
+    @Query("SELECT * FROM user_notifications WHERE userId = :userId ORDER BY createdAt DESC")
+    fun getUserNotifications(userId: String): Flow<List<UserNotificationEntity>>
+
+    @Query("SELECT * FROM user_notifications WHERE userId = :userId ORDER BY createdAt DESC")
+    suspend fun getUserNotificationsOnce(userId: String): List<UserNotificationEntity>
+
+    @Query("SELECT COUNT(*) FROM user_notifications WHERE userId = :userId AND isRead = 0")
+    fun getUnreadNotificationCount(userId: String): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotifications(notifications: List<UserNotificationEntity>)
+
+    @Query("UPDATE user_notifications SET isRead = 1, readAt = :readAt WHERE id = :id")
+    suspend fun markNotificationAsRead(id: String, readAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE user_notifications SET isRead = 1, readAt = :readAt WHERE userId = :userId AND isRead = 0")
+    suspend fun markAllNotificationsAsRead(userId: String, readAt: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM user_notifications WHERE userId = :userId")
+    suspend fun clearUserNotifications(userId: String)
+
+    @Query("DELETE FROM user_notifications WHERE id = :id")
+    suspend fun deleteNotificationById(id: String)
+
+    @Query("DELETE FROM user_notifications")
+    suspend fun clearAllNotifications()
+
 
     // --- Home Banners ---
     @Query("SELECT * FROM home_banners WHERE isActive = 1 ORDER BY displayOrder ASC")

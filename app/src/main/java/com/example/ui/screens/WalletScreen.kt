@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -492,45 +494,42 @@ private fun FinancialSummaryGrid(
     totalRefunds: Int
 ) {
     val appColors = com.example.ui.theme.LocalAppColors.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = appColors.cardElevated),
-        border = BorderStroke(1.dp, appColors.border),
-        shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                text = "FINANCIAL ACTIVITY SUMMARY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Black,
-                    color = appColors.textSecondary,
-                    letterSpacing = 1.sp
-                )
+        Text(
+            text = "FINANCIAL ACTIVITY SUMMARY",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                color = appColors.textSecondary,
+                letterSpacing = 0.8.sp
             )
-            Spacer(modifier = Modifier.height(10.dp))
+        )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SummaryColumn(label = "Deposited", value = "+$totalDeposited AC", color = NeonGreen)
-                SummaryColumn(label = "Entry Fees", value = "-$totalEntries AC", color = CrimsonRed)
-                SummaryColumn(label = "Prizes Won", value = "+$totalPrizes AC", color = ElectricCyan)
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(appColors.border))
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SummaryColumn(label = "Per-Kill Rewards", value = "+$totalKills AC", color = BooyahGold)
-                SummaryColumn(label = "Refunds Credited", value = "+$totalRefunds AC", color = ElectricCyan)
-                SummaryColumn(label = "Ledger Audit", value = "Verified", color = StatusSuccess)
-            }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SummaryColumn(label = "Deposited", value = "+$totalDeposited AC", color = NeonGreen)
+            SummaryColumn(label = "Entry Fees", value = "-$totalEntries AC", color = CrimsonRed)
+            SummaryColumn(label = "Prizes Won", value = "+$totalPrizes AC", color = ElectricCyan)
         }
+
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(appColors.borderSubtle))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SummaryColumn(label = "Per-Kill Rewards", value = "+$totalKills AC", color = BooyahGold)
+            SummaryColumn(label = "Refunds Credited", value = "+$totalRefunds AC", color = ElectricCyan)
+            SummaryColumn(label = "Ledger Audit", value = "Verified", color = StatusSuccess)
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(appColors.borderSubtle))
     }
 }
 
@@ -538,9 +537,9 @@ private fun FinancialSummaryGrid(
 private fun SummaryColumn(label: String, value: String, color: Color) {
     val appColors = com.example.ui.theme.LocalAppColors.current
     Column {
-        Text(text = label, style = MaterialTheme.typography.labelSmall.copy(color = appColors.textSecondary, fontSize = 10.sp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall.copy(color = appColors.textSecondary, fontSize = 11.sp))
         Spacer(modifier = Modifier.height(2.dp))
-        Text(text = value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, color = color))
+        Text(text = value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = color))
     }
 }
 
@@ -685,15 +684,17 @@ fun ManualUpiDepositDialog(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        if (uri != null) {
-            if (onUploadScreenshot != null) {
-                isUploadingScreenshot = true
-                onUploadScreenshot(context, uri) { uploadedUrl ->
+        if (uri != null && onUploadScreenshot != null) {
+            isUploadingScreenshot = true
+            errorMessage = ""
+            onUploadScreenshot(context, uri) { uploadedUrl ->
+                if (uploadedUrl.isNotBlank()) {
                     screenshotUriString = uploadedUrl
-                    isUploadingScreenshot = false
+                } else {
+                    screenshotUriString = null
+                    errorMessage = "Failed to upload payment screenshot to secure storage. Please try again."
                 }
-            } else {
-                screenshotUriString = uri.toString()
+                isUploadingScreenshot = false
             }
         }
     }
@@ -704,6 +705,7 @@ fun ManualUpiDepositDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
+                .imePadding()
                 .clip(RoundedCornerShape(16.dp))
                 .border(1.dp, appColors.border, RoundedCornerShape(16.dp)),
             color = appColors.surface
@@ -782,9 +784,11 @@ fun ManualUpiDepositDialog(
                                 .testTag("input_deposit_amount"),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = OutlineBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
+                                unfocusedBorderColor = appColors.border,
+                                focusedTextColor = appColors.textPrimary,
+                                unfocusedTextColor = appColors.textPrimary,
+                                focusedLabelColor = FireOrange,
+                                unfocusedLabelColor = appColors.textSecondary
                             ),
                             singleLine = true
                         )
@@ -913,72 +917,179 @@ fun ManualUpiDepositDialog(
                                 colors = CardDefaults.cardColors(containerColor = CardElevated),
                                 border = BorderStroke(1.dp, OutlineBorder)
                             ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(text = "Payee Name", color = TextSecondary, fontSize = 11.sp)
-                                    Text(
-                                        text = settings.adminPayeeName,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary,
-                                        fontSize = 13.sp
-                                    )
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-
-                                    Text(text = "Admin UPI ID", color = TextSecondary, fontSize = 11.sp)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                    val isCompactWidth = maxWidth < 300.dp
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp)
                                     ) {
+                                        Text(text = "Payee Name", color = TextSecondary, fontSize = 11.sp)
+                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
-                                            text = settings.adminUpiId,
-                                            fontWeight = FontWeight.Black,
-                                            color = FlameYellow,
-                                            fontSize = 14.sp
+                                            text = settings.adminPayeeName,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextPrimary,
+                                            fontSize = 13.sp,
+                                            lineHeight = 18.sp
                                         )
-                                        OutlinedButton(
-                                            onClick = {
-                                                clipboardManager.setText(AnnotatedString(settings.adminUpiId))
-                                                copyFeedback = "UPI ID Copied!"
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                            shape = RoundedCornerShape(6.dp),
-                                            border = BorderStroke(1.dp, FireOrange),
-                                            modifier = Modifier.testTag("btn_copy_upi_id")
-                                        ) {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = null, tint = FireOrange, modifier = Modifier.size(12.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("COPY UPI ID", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = FireOrange)
+
+                                        Spacer(modifier = Modifier.height(12.dp))
+
+                                        Text(text = "Admin UPI ID", color = TextSecondary, fontSize = 11.sp)
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        if (isCompactWidth) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = settings.adminUpiId,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = FlameYellow,
+                                                    fontSize = 14.sp,
+                                                    lineHeight = 19.sp,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        clipboardManager.setText(AnnotatedString(settings.adminUpiId))
+                                                        copyFeedback = "UPI ID Copied: ${settings.adminUpiId}"
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, FireOrange),
+                                                    modifier = Modifier.testTag("btn_copy_upi_id")
+                                                ) {
+                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy UPI ID", tint = FireOrange, modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "COPY UPI ID",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = FireOrange,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = settings.adminUpiId,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = FlameYellow,
+                                                    fontSize = 14.sp,
+                                                    lineHeight = 19.sp,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 10.dp)
+                                                )
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        clipboardManager.setText(AnnotatedString(settings.adminUpiId))
+                                                        copyFeedback = "UPI ID Copied: ${settings.adminUpiId}"
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, FireOrange),
+                                                    modifier = Modifier.testTag("btn_copy_upi_id")
+                                                ) {
+                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy UPI ID", tint = FireOrange, modifier = Modifier.size(13.dp))
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Text(
+                                                        text = "COPY UPI ID",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = FireOrange,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
                                         }
-                                    }
 
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                        Spacer(modifier = Modifier.height(12.dp))
 
-                                    Text(text = "Exact Payment Amount", color = TextSecondary, fontSize = 11.sp)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "₹$amountInr.00 (${amountInr * conversionRate} AC)",
-                                            fontWeight = FontWeight.Black,
-                                            color = NeonGreen,
-                                            fontSize = 16.sp
-                                        )
-                                        OutlinedButton(
-                                            onClick = {
-                                                clipboardManager.setText(AnnotatedString(amountInr.toString()))
-                                                copyFeedback = "Amount Copied!"
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                            shape = RoundedCornerShape(6.dp),
-                                            border = BorderStroke(1.dp, NeonGreen),
-                                            modifier = Modifier.testTag("btn_copy_amount")
-                                        ) {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = null, tint = NeonGreen, modifier = Modifier.size(12.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("COPY AMOUNT", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = NeonGreen)
+                                        Text(text = "Exact Payment Amount", color = TextSecondary, fontSize = 11.sp)
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        if (isCompactWidth) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "₹$amountInr.00 (${amountInr * conversionRate} AC)",
+                                                    fontWeight = FontWeight.Black,
+                                                    color = NeonGreen,
+                                                    fontSize = 16.sp,
+                                                    lineHeight = 21.sp,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        clipboardManager.setText(AnnotatedString(amountInr.toString()))
+                                                        copyFeedback = "Amount Copied: ₹$amountInr"
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, NeonGreen),
+                                                    modifier = Modifier.testTag("btn_copy_amount")
+                                                ) {
+                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy Amount", tint = NeonGreen, modifier = Modifier.size(14.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "COPY AMOUNT",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = NeonGreen,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "₹$amountInr.00 (${amountInr * conversionRate} AC)",
+                                                    fontWeight = FontWeight.Black,
+                                                    color = NeonGreen,
+                                                    fontSize = 15.sp,
+                                                    lineHeight = 20.sp,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 10.dp)
+                                                )
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        clipboardManager.setText(AnnotatedString(amountInr.toString()))
+                                                        copyFeedback = "Amount Copied: ₹$amountInr"
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, NeonGreen),
+                                                    modifier = Modifier.testTag("btn_copy_amount")
+                                                ) {
+                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy Amount", tint = NeonGreen, modifier = Modifier.size(13.dp))
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Text(
+                                                        text = "COPY AMOUNT",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = NeonGreen,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1011,9 +1122,12 @@ fun ManualUpiDepositDialog(
                                             .padding(8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (settings.adminUpiQrUrl.isNotBlank()) {
+                                        val normalizedQrUrl = com.example.data.remote.SupabaseConfig
+                                            .normalizeStoragePublicUrl(settings.adminUpiQrUrl)
+                                            .ifBlank { settings.adminUpiQrUrl.trim() }
+                                        if (normalizedQrUrl.isNotBlank()) {
                                             AsyncImage(
-                                                model = settings.adminUpiQrUrl,
+                                                model = normalizedQrUrl,
                                                 contentDescription = "Admin UPI QR Code",
                                                 modifier = Modifier
                                                     .fillMaxSize()
@@ -1130,9 +1244,11 @@ fun ManualUpiDepositDialog(
                             modifier = Modifier.fillMaxWidth().testTag("input_payer_upi"),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = OutlineBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
+                                unfocusedBorderColor = appColors.border,
+                                focusedTextColor = appColors.textPrimary,
+                                unfocusedTextColor = appColors.textPrimary,
+                                focusedLabelColor = FireOrange,
+                                unfocusedLabelColor = appColors.textSecondary
                             ),
                             singleLine = true
                         )
@@ -1150,9 +1266,11 @@ fun ManualUpiDepositDialog(
                             modifier = Modifier.fillMaxWidth().testTag("input_deposit_utr"),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = FireOrange,
-                                unfocusedBorderColor = OutlineBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
+                                unfocusedBorderColor = appColors.border,
+                                focusedTextColor = appColors.textPrimary,
+                                unfocusedTextColor = appColors.textPrimary,
+                                focusedLabelColor = FireOrange,
+                                unfocusedLabelColor = appColors.textSecondary
                             ),
                             singleLine = true
                         )
@@ -1437,6 +1555,7 @@ fun WithdrawCoinsDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.96f)
+                .imePadding()
                 .clip(RoundedCornerShape(16.dp))
                 .border(1.dp, appColors.border, RoundedCornerShape(16.dp)),
             color = appColors.surface
@@ -1608,9 +1727,11 @@ fun WithdrawCoinsDialog(
                         modifier = Modifier.fillMaxWidth().testTag("input_withdraw_coins"),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = FlameYellow,
-                            unfocusedBorderColor = OutlineBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            unfocusedBorderColor = appColors.border,
+                            focusedTextColor = appColors.textPrimary,
+                            unfocusedTextColor = appColors.textPrimary,
+                            focusedLabelColor = FlameYellow,
+                            unfocusedLabelColor = appColors.textSecondary
                         ),
                         singleLine = true
                     )
@@ -1631,15 +1752,15 @@ fun WithdrawCoinsDialog(
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (amountAcText == quickCoins.toString()) FlameYellow.copy(alpha = 0.2f) else CardElevated
+                                    containerColor = if (amountAcText == quickCoins.toString()) FlameYellow.copy(alpha = 0.2f) else appColors.cardElevated
                                 ),
-                                border = BorderStroke(1.dp, if (amountAcText == quickCoins.toString()) FlameYellow else OutlineBorder)
+                                border = BorderStroke(1.dp, if (amountAcText == quickCoins.toString()) FlameYellow else appColors.border)
                             ) {
                                 Text(
                                     text = "$quickCoins AC",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (amountAcText == quickCoins.toString()) FlameYellow else TextPrimary
+                                    color = if (amountAcText == quickCoins.toString()) FlameYellow else appColors.textPrimary
                                 )
                             }
                         }
@@ -1650,10 +1771,10 @@ fun WithdrawCoinsDialog(
                             },
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = CardElevated),
-                            border = BorderStroke(1.dp, OutlineBorder)
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = appColors.cardElevated),
+                            border = BorderStroke(1.dp, appColors.border)
                         ) {
-                            Text("MAX", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("MAX", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = appColors.textPrimary)
                         }
                     }
 
@@ -1662,8 +1783,8 @@ fun WithdrawCoinsDialog(
                     // Payout preview
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = CardDark),
-                        border = BorderStroke(1.dp, OutlineBorder)
+                        colors = CardDefaults.cardColors(containerColor = appColors.card),
+                        border = BorderStroke(1.dp, appColors.border)
                     ) {
                         Row(
                             modifier = Modifier
@@ -1672,7 +1793,7 @@ fun WithdrawCoinsDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = "You will receive (INR):", color = TextSecondary, fontSize = 11.sp)
+                            Text(text = "You will receive (INR):", color = appColors.textSecondary, fontSize = 11.sp)
                             Text(
                                 text = "₹${"%.2f".format(Locale.getDefault(), equivalentInr)} INR",
                                 fontWeight = FontWeight.Black,
@@ -1695,9 +1816,11 @@ fun WithdrawCoinsDialog(
                         modifier = Modifier.fillMaxWidth().testTag("input_withdraw_upi"),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = FlameYellow,
-                            unfocusedBorderColor = OutlineBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            unfocusedBorderColor = appColors.border,
+                            focusedTextColor = appColors.textPrimary,
+                            unfocusedTextColor = appColors.textPrimary,
+                            focusedLabelColor = FlameYellow,
+                            unfocusedLabelColor = appColors.textSecondary
                         ),
                         singleLine = true
                     )

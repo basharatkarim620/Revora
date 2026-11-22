@@ -1,0 +1,994 @@
+# REVORA VERSION 2.0 — MASTER IMPLEMENTATION PROMPT
+
+## Production Hardening, Admin/Organizer Dashboard, Profile Improvements, Wallet Safety, Statistics, Notifications & Branding
+
+Act as a senior Android engineer, Kotlin/Jetpack Compose specialist, Supabase/PostgreSQL engineer, security reviewer, and QA engineer.
+
+You are working on my EXISTING Revora Android application. This is an upgrade to the existing project, NOT a new application.
+
+Your job is to inspect the current codebase, identify the root causes of the requested problems, implement the smallest complete changes, and verify that existing functionality continues to work.
+
+Do not merely give me recommendations, sample code, or a list of files to edit. Implement the changes directly in the project wherever possible.
+
+---
+
+# 1. ABSOLUTE RULES — READ BEFORE CHANGING ANYTHING
+
+## 1.1 Preserve the existing project
+
+The application already contains working functionality. Do not recreate the project, replace its architecture, or remove existing features.
+
+Preserve:
+
+* Kotlin and Jetpack Compose architecture.
+* Existing Supabase backend and authentication.
+* Existing Room database, repositories, ViewModels, and data sources.
+* Existing wallet, deposits, withdrawals, and transaction history.
+* Existing tournament creation, registration, cancellation, results, and rewards.
+* Existing player profiles and teams.
+* Existing chat and support functionality.
+* Existing role-based authorization and admin functionality.
+* Existing FCM notification implementation.
+* Existing banner management and image storage.
+* Existing navigation, deep links, and authentication callbacks.
+* Existing working layouts and user workflows.
+
+Before editing, inspect the relevant files, callers, database schema, migrations, RLS policies, and existing tests.
+
+Prefer the existing implementation over introducing new abstractions or dependencies.
+
+Do not create duplicate tables, RPCs, repositories, notification systems, or storage buckets if equivalent components already exist.
+
+## 1.2 Strict UI restrictions
+
+**The main UI changes in this task are for the Admin and Organizer sections of the Profile screen.**
+
+Do not redesign or unnecessarily modify:
+
+* Home screen.
+* Normal Player Profile screen.
+* Tournament screen.
+* Wallet screen.
+* Chat screen.
+
+These screens must retain their existing layout, navigation, features, and working behavior.
+
+Only make a change to these screens if it is strictly necessary to fix a directly related bug, security issue, or integration problem. Keep such changes minimal.
+
+Do not remove existing options simply to make the interface cleaner.
+
+## 1.3 No fake functionality
+
+Do not use:
+
+* Demo users.
+* Fake tournament records.
+* Hardcoded leaderboard rankings.
+* Mock wallet balances.
+* Fake transaction histories.
+* Placeholder statistics presented as real data.
+* Locally simulated success messages for failed backend operations.
+
+All displayed business data must come from the actual authenticated user, Supabase database, or an explicitly identified empty state.
+
+If a feature cannot be completed because a backend dependency or configuration is missing, identify the exact blocker instead of pretending it works.
+
+## 1.4 Minimal-change development
+
+Follow this principle:
+
+**The smallest change that completely fixes the problem is the preferred solution.**
+
+Reuse existing helpers, repositories, services, UI components, and dependencies.
+
+Do not:
+
+* Refactor unrelated files.
+* Add unnecessary dependencies.
+* Introduce a new architectural layer without a clear need.
+* Change working database schemas without justification.
+* Duplicate existing functionality.
+* Replace stable code just because another implementation looks cleaner.
+
+Do not use destructive Room migrations or delete existing user data to resolve migration errors.
+
+---
+
+# 2. ADMIN AND ORGANIZER PROFILE DASHBOARD
+
+The most important UI task is to organize the existing Admin and Organizer functionality into a clean, professional, easy-to-use dashboard.
+
+Inspect the current Profile screen and the existing navigation/actions before making changes.
+
+Keep the normal Player Profile unchanged.
+
+## 2.1 Role-specific dashboard
+
+When an ADMIN opens Profile, show the existing admin tools in a well-organized Admin Dashboard section.
+
+When an ORGANIZER opens Profile, show the existing organizer tools in an Organizer Dashboard section.
+
+When a normal PLAYER opens Profile, continue showing the existing player profile.
+
+Do not grant additional permissions merely because a new dashboard entry is visible.
+
+The actual backend authorization must remain authoritative.
+
+## 2.2 Organize existing administrative options
+
+Where these capabilities already exist, group them into appropriate categories such as:
+
+### A. Tournament Management
+
+* Create and schedule tournaments.
+* Edit tournament details.
+* Upload tournament images.
+* Manage tournament registrations.
+* Manage room ID and password.
+* Cancel tournaments when authorized.
+* Enter results and manage prize distribution.
+* View tournament history.
+
+### B. Deposit Management
+
+* Review deposit requests.
+* Approve or reject deposits.
+* View payment references and supporting images.
+* Prevent duplicate approval or crediting.
+* Display the actual transaction status.
+
+### C. Withdrawal Management
+
+* View withdrawal requests.
+* Approve or reject requests.
+* View the requested amount and payout details.
+* Prevent duplicate processing.
+* Display processing status and transaction references where available.
+
+### D. Player Management
+
+* View player records permitted by the current role.
+* Inspect player-related information needed for tournament administration.
+* Use existing player management actions.
+* Do not expose private information unnecessarily.
+
+### E. Wallet and Economy
+
+* View relevant wallet and transaction information.
+* Access existing wallet settings where authorized.
+* Preserve the existing Arena Coin (AC) economy and conversion rules.
+* Do not introduce a second currency system.
+
+### F. Content and Banners
+
+* Manage promotional banners using the existing implementation.
+* Upload and update banner images.
+* Configure existing banner destinations and scheduling options where supported.
+* Ensure uploaded content persists and is visible to the intended audience.
+
+### G. Notifications and Announcements
+
+* Access existing announcement-management functionality.
+* Publish announcements using the existing authorized backend implementation.
+* Preserve user notification history and unread-state functionality.
+* Do not create a duplicate FCM system.
+
+### H. Support Management
+
+* Access existing support tickets and user queries.
+* Preserve existing support conversation history.
+* Use existing role permissions.
+
+## 2.3 Organizer restrictions
+
+Organizers must only see and use the actions they are authorized to perform.
+
+Do not automatically give organizers full administrative privileges.
+
+Preserve the existing rules for:
+
+* Tournament ownership.
+* Tournament creation and management.
+* Player access.
+* Wallet and financial administration.
+* Deposit and withdrawal approval.
+* Platform-wide announcements.
+* User management.
+
+If the current authorization rules are unclear, inspect the existing implementation and database policies before changing them.
+
+## 2.4 Dashboard design
+
+Use the existing Revora design language.
+
+The dashboard should be:
+
+* Clean and modern.
+* Compact rather than oversized.
+* Easy to scan.
+* Consistent with the existing app.
+* Suitable for mobile screens.
+* Accessible with readable text and clear touch targets.
+
+Prefer existing components and navigation patterns.
+
+Do not redesign the entire app or change the normal Player Profile to achieve this.
+
+---
+
+# 3. SECURE QR CODE AND IMAGE UPLOADS
+
+Investigate the existing Supabase Storage integration.
+
+The QR code upload flow previously had a Storage/RLS or object-policy mismatch. Find and fix the actual root cause rather than adding broad public permissions.
+
+## 3.1 Required behavior
+
+Authorized users must be able to:
+
+* Select a QR image from the device.
+* Upload the image successfully.
+* Save the resulting storage path or URL to the correct database record.
+* See the uploaded image again after leaving and reopening the screen.
+* Replace an image when permitted.
+* Receive a useful error message when the upload fails.
+
+Apply the same persistence principles to the existing tournament and promotional banner image upload flows where necessary.
+
+## 3.2 Storage security
+
+Inspect:
+
+* Existing bucket names.
+* Storage object paths.
+* Authenticated upload logic.
+* Storage RLS policies.
+* Database records that reference uploaded images.
+* Existing public or signed URL behavior.
+
+Requirements:
+
+* Do not expose service-role credentials in the Android app.
+* Do not make sensitive storage buckets public just to bypass RLS.
+* Do not add unrestricted upload, update, or delete policies.
+* Restrict writes to the appropriate authenticated role and permitted object paths.
+* Preserve existing image access for legitimate users.
+* Avoid duplicate uploads when a retry occurs.
+* Handle failed uploads and failed database updates safely.
+
+Use the current bucket and storage architecture if it is appropriate.
+
+Do not create a new bucket unless the existing design genuinely requires one.
+
+---
+
+# 4. SAFE WITHDRAWAL APPROVAL AND REJECTION
+
+Inspect the current withdrawal workflow end to end:
+
+* Android UI.
+* Repository and ViewModel.
+* Supabase RPCs or database operations.
+* Withdrawal records.
+* Wallet accounts and ledger.
+* Financial audit logs.
+* RLS policies.
+
+Do not create a parallel withdrawal system.
+
+## 4.1 Approval
+
+When an authorized administrator approves a valid withdrawal request:
+
+* Verify the request exists.
+* Verify its current status permits approval.
+* Prevent duplicate approval.
+* Prevent duplicate payouts or duplicate balance deductions.
+* Preserve the existing wallet reservation/debit model.
+* Update the withdrawal status consistently.
+* Record the appropriate transaction reference if supported.
+* Create the necessary audit record.
+* Ensure concurrent approval attempts cannot process the same request twice.
+
+Use an atomic database transaction or existing secure RPC where required.
+
+Do not assume that the balance must be deducted again during approval. First inspect whether the amount was already reserved or deducted when the request was created.
+
+## 4.2 Rejection
+
+When an authorized administrator rejects a valid withdrawal request:
+
+* Verify the request is still pending or otherwise eligible for rejection.
+* Prevent duplicate rejection and duplicate refunds.
+* Release or refund the reserved amount exactly once, according to the existing wallet model.
+* Update the withdrawal status.
+* Record an audit event.
+* Display the final status to the user.
+
+Do not refund an amount that was never reserved or deducted.
+
+## 4.3 Concurrency and security
+
+Protect against:
+
+* Two administrators approving the same request simultaneously.
+* Approval and rejection racing against one another.
+* Repeated button taps.
+* Network retries.
+* Duplicate RPC execution.
+* Unauthorized status changes.
+* Direct client-side balance manipulation.
+
+Use the existing transaction/RPC pattern where possible.
+
+Do not allow the Android client to decide the final financial balance.
+
+## 4.4 UI behavior
+
+Preserve the existing Wallet screen design.
+
+For administrative withdrawal actions:
+
+* Show a loading state.
+* Disable duplicate actions while processing.
+* Display clear success or failure feedback.
+* Refresh the relevant request and balance data after a successful operation.
+* Do not display success if the database operation failed.
+
+---
+
+# 5. FIX THE SIGN-UP PHONE NUMBER PERSISTENCE BUG
+
+Inspect the current registration flow.
+
+The phone number entered during signup must be stored and restored correctly.
+
+Trace the value through:
+
+* Signup UI.
+* Input validation.
+* ViewModel.
+* Repository.
+* Supabase Auth metadata or existing user profile creation.
+* Database user record.
+* Profile data fetching.
+* Room cache, if applicable.
+
+Requirements:
+
+* Preserve the entered phone number through the signup process.
+* Save it to the existing intended database field or auth metadata, according to the current schema.
+* Ensure the correct authenticated user's record is updated.
+* Load it again after login or app restart.
+* Avoid overwriting an existing valid phone number with null or an empty string.
+* Preserve existing email and password authentication.
+* Do not introduce a new authentication provider solely to fix this bug.
+* Do not log passwords or sensitive authentication data.
+
+If the database already has a phone field, use it rather than creating a duplicate.
+
+Add or update the minimum necessary validation and tests.
+
+---
+
+# 6. THEME CONTRAST AND KEYBOARD HANDLING
+
+Make only targeted corrections to existing UI problems.
+
+## 6.1 Theme contrast
+
+Inspect the affected screens for:
+
+* Text that becomes unreadable in light or dark mode.
+* Low-contrast icons.
+* Incorrect text field colors.
+* Invisible hints or labels.
+* Incorrect card or divider colors.
+* Buttons with unreadable labels.
+
+Use the existing theme and design tokens.
+
+Preserve the current Home, Player Profile, Tournament, Wallet, and Chat layouts.
+
+Do not perform a full app-wide redesign.
+
+## 6.2 Keyboard handling
+
+Inspect forms where the keyboard covers input fields or action buttons.
+
+Use the existing Compose patterns and the smallest necessary fixes, such as appropriate window insets, resize behavior, scrolling, or keyboard actions.
+
+Requirements:
+
+* Focused fields remain visible when practical.
+* Submit buttons remain reachable.
+* Forms do not become unusable on smaller screens.
+* Existing navigation and form state remain intact.
+* Avoid arbitrary fixed heights that break on other devices.
+
+Test the affected forms on different screen sizes or through the available UI tests.
+
+---
+
+# 7. PLAYER STATISTICS
+
+Add or fix the existing My Statistics functionality in the normal Player Profile.
+
+Do not redesign the rest of the Player Profile.
+
+Statistics must be based on real records belonging to the authenticated user.
+
+Where the underlying data exists, display relevant metrics such as:
+
+* Total tournaments joined.
+* Matches played.
+* Matches completed.
+* Wins.
+* Top finishes or placements.
+* Total kills, if the results schema supports them.
+* Total rewards earned, based on actual recorded reward transactions.
+* Other existing, meaningful player statistics.
+
+Do not invent metrics unsupported by the database.
+
+## 7.1 Correct calculations
+
+Inspect the current schema for:
+
+* Tournament registrations.
+* Match participation.
+* Tournament results.
+* Player result records.
+* Kill counts.
+* Wallet ledger or reward records.
+
+Avoid counting the same match multiple times because of duplicate joins.
+
+Do not count cancelled tournaments as completed matches.
+
+Do not calculate winnings from a displayed prize pool. Use actual distributed rewards or ledger records where applicable.
+
+Use stable identifiers to associate records with the authenticated user.
+
+If data is missing, show an honest empty state or omit the unsupported metric.
+
+Do not show hardcoded sample statistics.
+
+---
+
+# 8. REAL LEADERBOARD
+
+Add or fix the existing leaderboard functionality.
+
+Use actual tournament result records and the existing player identity system.
+
+Where supported, provide:
+
+* Weekly leaderboard.
+* Monthly leaderboard.
+* All-time leaderboard.
+
+The period selector must calculate rankings from real records within the correct time range.
+
+## 8.1 Ranking rules
+
+Inspect the actual result schema before deciding how to calculate rankings.
+
+Use supported metrics such as:
+
+* Wins.
+* Placement points.
+* Kills.
+* Verified tournament points.
+* Actual rewards, if the product already uses rewards as a ranking metric.
+
+Do not combine incompatible metrics arbitrarily.
+
+Use a consistent and deterministic ranking rule. Resolve ties with an explicit, stable secondary rule based on available data.
+
+Only include valid, eligible results according to the existing tournament rules.
+
+Prevent duplicate result records from inflating player rankings.
+
+Do not include fake users, demo records, or unverified results.
+
+## 8.2 Time periods
+
+Define weekly and monthly boundaries consistently.
+
+Use a single documented timezone policy and apply it consistently in database queries and UI labels.
+
+Use database timestamps where available.
+
+Do not rely on the device's current display date alone to determine historical tournament eligibility.
+
+## 8.3 Performance and access
+
+Use the existing database-query patterns or an appropriate server-side query/RPC if the data volume or authorization requirements justify it.
+
+Do not download every user's full private profile to calculate a leaderboard.
+
+Return only the information required for public rankings.
+
+Do not expose emails, phone numbers, payout details, or private account information.
+
+If no eligible records exist, display a proper empty state.
+
+---
+
+# 9. PLAYER PROFILE OPTIONS
+
+Keep the existing Player Profile layout and current features intact.
+
+Add or fix only the following options where they do not already exist.
+
+## 9.1 My Statistics
+
+Open the real statistics screen described in Section 7.
+
+## 9.2 Leaderboard
+
+Open the real leaderboard described in Section 8.
+
+## 9.3 Notifications
+
+Open the existing notification center.
+
+Preserve:
+
+* Existing FCM token registration.
+* User-specific notifications.
+* Unread count.
+* Mark-as-read behavior.
+* Notification history.
+* Existing deep-link navigation.
+* Existing Supabase notification tables and triggers.
+
+Do not create duplicate notification infrastructure.
+
+## 9.4 Important Notice
+
+Provide an Important Notice or announcements destination using the existing announcement system wherever available.
+
+Requirements:
+
+* Display announcements published by authorized administrators.
+* Persist notices using the existing backend.
+* Show appropriate loading, error, and empty states.
+* Do not show fake notices.
+* Respect existing access rules and notification preferences.
+
+## 9.5 FAQ
+
+Create or complete a simple FAQ screen for Revora.
+
+Use accurate information about the existing app.
+
+Cover relevant topics such as:
+
+* Registration and login.
+* Joining tournaments.
+* Tournament rules.
+* Room ID and password access.
+* Tournament results.
+* Arena Coins (AC).
+* Deposits and withdrawals.
+* Refunds and cancellations.
+* Notifications.
+* Account and support issues.
+
+Do not promise a service, payment method, guaranteed outcome, or policy that the application does not actually support.
+
+Keep the content easy to understand.
+
+## 9.6 About Revora
+
+Provide an About screen that accurately describes Revora as a gaming tournament platform.
+
+Use the existing Revora name and branding.
+
+Do not add unsupported claims about official affiliation with any game publisher, guaranteed winnings, anti-cheat guarantees, or third-party endorsements.
+
+Remove incorrect legacy product references, including GameX branding, wherever they are clearly outdated.
+
+Do not change the Revora name or replace the existing Revora logo.
+
+## 9.7 Contact and social links
+
+Use the real contact details and social URLs already present in the project or explicitly configured for Revora.
+
+Where appropriate, support:
+
+* Contact/support.
+* WhatsApp channel.
+* Instagram.
+* Other existing official social channels.
+
+Do not invent phone numbers, email addresses, or social handles.
+
+Validate external URLs and open them safely.
+
+If a contact detail is missing, leave a clear configuration point or explain what information is required. Do not display a fake contact.
+
+## 9.8 Privacy Policy and Terms
+
+Add or complete the Privacy Policy and Terms & Conditions screens.
+
+Use accurate information based on the application's actual behavior.
+
+Address relevant topics such as:
+
+* Account information.
+* User-generated content.
+* Tournament participation.
+* Wallet and transaction records.
+* Push notifications.
+* Data storage and backend processing.
+* Support requests.
+* Account security.
+* User responsibilities.
+* Tournament rules and dispute handling.
+
+Do not claim the app collects no data if it actually processes account, wallet, device-token, or tournament data.
+
+Do not claim compliance certifications or legal guarantees that have not been verified.
+
+Make the documents accessible from the existing profile/settings flow.
+
+If public policy URLs are required by the app's publishing process, identify the exact configuration needed rather than inventing a hosted URL.
+
+## 9.9 Logout
+
+Preserve the existing logout implementation.
+
+Verify that logout:
+
+* Signs out the authenticated user.
+* Clears the correct local user-specific state.
+* Handles device-token unregistering according to the existing notification implementation.
+* Does not delete the user's server-side account or financial history.
+* Navigates to the appropriate authentication screen.
+
+Offline logout should not be blocked unnecessarily by a failed token-unregister request.
+
+Do not clear unrelated application-wide configuration or public content.
+
+---
+
+# 10. REVORA BRANDING AND LEGACY TEXT
+
+Audit the codebase for clearly outdated product branding, especially incorrect GameX references.
+
+Update only references that are genuinely obsolete.
+
+Preserve:
+
+* Revora app name.
+* Existing Revora logo.
+* Existing application identity and package ID.
+* Existing Supabase authentication redirect scheme.
+* Existing notification deep links.
+* Existing application navigation.
+
+Do not change the application ID or authentication redirect configuration merely for cosmetic reasons.
+
+Check:
+
+* Profile options.
+* About screen.
+* FAQ.
+* Notifications.
+* Support messages.
+* Empty states.
+* Settings.
+* App metadata and user-facing text.
+
+Do not blindly replace text inside unrelated dependencies, third-party SDKs, migration history, or identifiers that must remain stable.
+
+Review the app's own user-facing branding for consistency.
+
+---
+
+# 11. NOTIFICATION SYSTEM — PRESERVE AND VERIFY
+
+The existing Revora project has an FCM/Supabase notification implementation.
+
+Do not replace it or build a second notification service.
+
+Inspect the current implementation, including:
+
+* Android Firebase configuration.
+* FCM token registration and refresh.
+* User-device token storage.
+* Notification center and unread count.
+* Notification deep links.
+* Supabase notification tables.
+* Database notification triggers.
+* The `send-fcm` Edge Function.
+* The notification queue and retry behavior.
+* Logout and account switching.
+
+The existing Supabase Edge Function is named `send-fcm`.
+
+Requirements:
+
+* Preserve the current function and queue architecture.
+* Verify user-specific delivery.
+* Ensure one user's notification is not displayed to another user after device account switching.
+* Preserve token cleanup for invalid tokens.
+* Do not expose Firebase service-account credentials or the Supabase service-role key in Android source code.
+* Do not print secret values into logs.
+* Preserve notification history and read-state behavior.
+
+The configured database webhook must use the intended notification queue and the correct Edge Function endpoint.
+
+If a scheduled retry mechanism is not configured, report this clearly and implement it only if the existing project supports a safe, minimal approach.
+
+Do not claim notifications are production-ready merely because the Edge Function is deployed.
+
+Actual delivery requires testing with valid credentials, an active device token, and the configured webhook.
+
+Do not send real financial notifications or create real wallet transactions solely for testing.
+
+---
+
+# 12. SUPABASE DATABASE AND SECURITY
+
+Before modifying the database, inspect the actual current schema and migration history.
+
+Reuse existing tables, policies, functions, and triggers.
+
+Do not assume table names, column names, enum values, or RPC signatures without checking the project.
+
+## 12.1 Row Level Security
+
+Verify that existing RLS policies protect:
+
+* User profiles.
+* Wallet accounts and ledger records.
+* Deposits.
+* Withdrawals.
+* Tournament registrations.
+* Tournament results.
+* Teams and team membership.
+* Chat messages.
+* Support tickets.
+* User notifications.
+* Device tokens.
+* Notification queues.
+* Storage objects.
+
+Requirements:
+
+* Users must only access records permitted by the existing product rules.
+* Admin and Organizer permissions must be enforced server-side.
+* Users must not be able to grant themselves elevated roles.
+* Clients must not directly manipulate trusted financial balances.
+* Users must not read or alter another user's private notification records.
+* Queue processing must not be accessible to ordinary clients.
+
+Do not solve RLS failures by enabling unrestricted access or exposing private tables.
+
+## 12.2 Privileged functions
+
+Review SECURITY DEFINER functions and their grants.
+
+Where applicable:
+
+* Use a safe, explicit search path.
+* Validate caller identity and permissions.
+* Restrict EXECUTE grants to the required roles.
+* Validate inputs.
+* Make financial operations atomic and idempotent.
+* Avoid dynamic SQL unless necessary.
+
+Do not change working production authorization logic without understanding its callers and intended behavior.
+
+## 12.3 Secrets
+
+Never put any of these into Android source code, resources, BuildConfig, or a client-distributed file:
+
+* Supabase service-role key.
+* Firebase service-account private key.
+* FCM dispatch/webhook secret.
+* Other server-only credentials.
+
+Use the existing secure server-side secret configuration.
+
+Do not ask me to paste private keys or secret values into the chat or source code.
+
+## 12.4 Migrations
+
+Any required schema change must:
+
+* Be minimal.
+* Be compatible with the existing data.
+* Preserve existing records.
+* Avoid unnecessary table duplication.
+* Include appropriate constraints and indexes where justified.
+* Preserve or improve existing security policies.
+* Be accompanied by the correct migration file.
+
+Do not drop production tables or reset the database to make a migration pass.
+
+Do not silently rewrite migration history.
+
+If a migration is destructive or cannot be safely applied, stop and report the exact reason.
+
+---
+
+# 13. TESTING AND REGRESSION PREVENTION
+
+Do not stop after making the UI look correct.
+
+Run the available checks that apply to the changed code.
+
+## 13.1 Android
+
+Where supported, run:
+
+* Kotlin compilation.
+* Relevant unit tests.
+* Existing repository/ViewModel tests.
+* Compose UI tests, if available.
+* Existing Room migration/schema validation.
+* Relevant lint or static checks.
+
+Check for:
+
+* Broken imports.
+* Missing navigation routes.
+* Incorrect parameter types.
+* Incorrect coroutine usage.
+* Nullability issues.
+* Room schema mismatches.
+* Broken serialization.
+* Incorrect Supabase query mappings.
+* Unexpected behavior on smaller screens.
+
+Do not modify unrelated code merely to silence warnings.
+
+## 13.2 Database
+
+For database changes, verify:
+
+* SQL syntax.
+* Migration compatibility.
+* Existing records remain intact.
+* RLS behavior.
+* Role restrictions.
+* Function permissions.
+* Financial idempotency.
+* Appropriate trigger behavior.
+
+Use safe test data or transactions that can be rolled back where appropriate.
+
+Do not run fake financial operations against real user accounts.
+
+## 13.3 Regression checks
+
+Specifically protect:
+
+* Login and signup.
+* Phone-number persistence.
+* Logout and account switching.
+* Home screen.
+* Player Profile.
+* Tournament browsing and registration.
+* Tournament hosting.
+* Room credentials.
+* Results and reward distribution.
+* Wallet balance and history.
+* Deposit processing.
+* Withdrawal processing.
+* Chat and support.
+* Image and QR uploads.
+* Push notifications.
+* Existing deep links.
+
+Do not claim that a test passed unless it was actually run and its result was observed.
+
+If a test cannot be run, report it as NOT VERIFIED rather than PASS.
+
+---
+
+# 14. REQUIRED IMPLEMENTATION WORKFLOW
+
+Follow this order to minimize regressions.
+
+### Phase 1 — Inspect
+
+Read the current project and identify:
+
+* Relevant screens.
+* Navigation routes.
+* Repositories and ViewModels.
+* Supabase queries and RPCs.
+* Existing migrations.
+* Storage policies.
+* Notification implementation.
+* Existing tests.
+
+Produce a short internal implementation plan before editing.
+
+Do not ask me to manually inspect files you can inspect directly.
+
+### Phase 2 — Implement
+
+Make the smallest complete set of changes needed to address the requested items.
+
+Keep changes scoped to the relevant functionality.
+
+Do not implement unrelated features or perform broad refactoring.
+
+### Phase 3 — Validate
+
+Run the available build, tests, migration checks, and security checks.
+
+Inspect the final diff for:
+
+* Accidental deletions.
+* Duplicate implementations.
+* Unnecessary dependencies.
+* Exposed secrets.
+* Changed authorization behavior.
+* Broken existing navigation.
+* Destructive database operations.
+
+### Phase 4 — Report
+
+At the end, give me a clear report in simple language.
+
+Include:
+
+1. **Completed:** What was actually implemented.
+2. **Files changed:** The important files and the reason each changed.
+3. **Database changes:** Exact migration files, tables, functions, triggers, policies, or indexes added/modified.
+4. **Tests:** Exact checks that were run and their observed results.
+5. **Not verified:** Anything that requires a physical device, dashboard configuration, external credentials, or manual testing.
+6. **Manual actions:** Only the actions I genuinely need to perform.
+7. **Risks/blockers:** Any remaining issue that prevents a reliable production release.
+
+Do not say everything is complete if manual deployment, secret configuration, or physical-device testing remains necessary.
+
+---
+
+# 15. FINAL ACCEPTANCE CRITERIA
+
+The task is complete only when all applicable requirements below have been addressed and verified to the extent possible.
+
+* [ ] Admin dashboard is organized without removing existing capabilities.
+* [ ] Organizer dashboard is organized without granting unauthorized privileges.
+* [ ] Normal Player Profile remains unchanged apart from explicitly requested additions or fixes.
+* [ ] Home, Tournament, Wallet, and Chat screens retain their existing design and working behavior.
+* [ ] QR and image uploads persist correctly and follow secure Storage policies.
+* [ ] Withdrawal approval and rejection cannot cause duplicate financial operations.
+* [ ] Signup phone numbers persist and reload correctly.
+* [ ] Relevant theme contrast issues are fixed.
+* [ ] Relevant keyboard/form visibility issues are fixed.
+* [ ] Player statistics use real, correctly associated records.
+* [ ] Weekly, monthly, and all-time leaderboard periods use real results and consistent ranking rules.
+* [ ] Statistics and leaderboard do not expose private user data.
+* [ ] Notifications, Important Notice, FAQ, About, Contact, Privacy Policy, and Terms are accessible and use accurate content.
+* [ ] Incorrect legacy GameX branding is removed from the app's relevant user-facing content.
+* [ ] Revora branding, logo, package identity, and working authentication/deep links are preserved.
+* [ ] Existing FCM/Supabase notification functionality is preserved and checked.
+* [ ] RLS and role-based authorization remain secure.
+* [ ] No server-only secrets are exposed to the Android client.
+* [ ] No destructive Room migration or unnecessary database reset is introduced.
+* [ ] Existing login, tournament, wallet, chat, and reward functionality remains intact.
+* [ ] Available builds and tests have been run, with unverified items reported honestly.
+
+---
+
+# FINAL INSTRUCTION
+
+Start by inspecting the existing Revora project. Then implement the requested changes directly in the current codebase.
+
+**Do not create a new app. Do not redesign the entire application. Do not remove existing working features. Do not change the normal Player Profile, Home, Tournament, Wallet, or Chat UI unnecessarily.**
+
+Focus on the Admin/Organizer Profile dashboard and the specific bugs, options, persistence, security, statistics, leaderboard, and documentation described above.
+
+Use the smallest complete implementation, verify the changes, and provide a factual final report.
+
+If you encounter an ambiguity that can be resolved by reading the existing code or database schema, inspect it instead of asking me. Ask me only when a genuinely necessary decision or external configuration cannot be determined from the project.

@@ -131,4 +131,145 @@ class MatchRewardCalculatorUnitTest {
         val keyMain = MatchRewardCalculator.makeIdempotencyKey("tour-123", null, "user-456")
         assertEquals("reward_tour-123_main_user-456", keyMain)
     }
+
+    @Test
+    fun testScreenshotCaseFirstPlaceOnlyPlusPerKillWithCapAndNoRawJson() {
+        // Exact configuration from the reported MS S1 DUO (PRO) screenshot:
+        // placement_rewards: {"1":3000,"2":0,"3":0}, per_kill_ac: 50, per_kill_cap: 40, prize_pool_ac: 3000
+        val rawJson = """{
+  "enable_placement_rewards": true,
+  "placement_rewards": {"1":3000,"2":0,"3":0},
+  "enable_per_kill_reward": true,
+  "per_kill_ac": 50,
+  "per_kill_cap": 40,
+  "notes": "Calculated per verified kill up to configured limit. Paid post-match verification."
+}"""
+        val dto = com.example.data.remote.dto.TournamentDto(
+            id = "tour-ms-s1-duo",
+            title = "MS S1 DUO (PRO)",
+            gameMode = "DUO",
+            map = "BERMUDA",
+            entryFeeAc = 300,
+            prizePoolAc = 3000,
+            perKillAc = 50,
+            maxSlots = 24,
+            registeredSlots = 1,
+            status = "REGISTRATION_OPEN",
+            startTime = "2026-11-22T13:30:00Z",
+            rewardNotes = rawJson
+        )
+
+        val entity = dto.toEntity()
+        // Must NOT hardcode 60% (₹180) or 25% (₹75) or cap=20
+        assertEquals(300.0, entity.prizePool, 0.001)
+        assertEquals(300.0, entity.firstPrize, 0.001)
+        assertEquals(0.0, entity.secondPrize, 0.001)
+        assertEquals(5.0, entity.rewardPerKill, 0.001)
+        assertEquals(40, entity.rewardCapKills)
+        assertFalse("Entity description must never contain raw JSON", entity.description.contains("{"))
+        assertFalse("Entity description must never contain placement_rewards key", entity.description.contains("placement_rewards"))
+
+        val preview = MatchRewardCalculator.buildPrizePreview(entity)
+        assertEquals("₹300", preview.formattedTotalPrizePool)
+        assertEquals(1, preview.placementItems.size)
+        assertEquals("1st Place", preview.placementItems[0].label)
+        assertEquals("₹300", preview.placementItems[0].formattedInr)
+        assertTrue(preview.enablePerKillReward)
+        assertEquals("₹5", preview.formattedPerKill)
+        assertEquals(40, preview.killCap)
+        assertEquals("Earn ₹5 for every confirmed kill. Maximum 40 kills.", preview.perKillSummaryText)
+        assertFalse("Summary must never contain raw JSON", preview.perKillSummaryText.contains("{"))
+        assertFalse("Clean notes must never contain raw JSON", preview.cleanNotes.contains("{"))
+    }
+
+    @Test
+    fun testFirstAndSecondPrizePlusPerKillPreview() {
+        val config = TournamentRewardConfig(
+            enablePlacementRewards = true,
+            placementRewards = mapOf(1 to 5000, 2 to 3000, 3 to 0),
+            enablePerKillReward = true,
+            perKillAc = 100,
+            maxEligibleKillsCap = 20,
+            notes = "Verified customs"
+        )
+        val dto = com.example.data.remote.dto.TournamentDto(
+            id = "tour-1st-2nd-kill",
+            title = "Duo Showdown",
+            entryFeeAc = 500,
+            prizePoolAc = 8000,
+            perKillAc = 100,
+            startTime = "2026-11-22T13:30:00Z",
+            rewardNotes = config.toJsonString()
+        )
+        val preview = MatchRewardCalculator.buildPrizePreview(dto.toEntity())
+        assertEquals("₹800", preview.formattedTotalPrizePool)
+        assertEquals(2, preview.placementItems.size)
+        assertEquals("1st Place", preview.placementItems[0].label)
+        assertEquals("₹500", preview.placementItems[0].formattedInr)
+        assertEquals("2nd Place", preview.placementItems[1].label)
+        assertEquals("₹300", preview.placementItems[1].formattedInr)
+        assertTrue(preview.enablePerKillReward)
+        assertEquals("₹10", preview.formattedPerKill)
+        assertEquals("Earn ₹10 for every confirmed kill. Maximum 20 kills.", preview.perKillSummaryText)
+    }
+
+    @Test
+    fun testPlacementOnlyTournamentPreview() {
+        val config = TournamentRewardConfig(
+            enablePlacementRewards = true,
+            placementRewards = mapOf(1 to 6000, 2 to 4000),
+            enablePerKillReward = false,
+            perKillAc = 0,
+            maxEligibleKillsCap = 0,
+            notes = "Placement rewards only"
+        )
+        val dto = com.example.data.remote.dto.TournamentDto(
+            id = "tour-placement-only",
+            title = "Pure Placement Finals",
+            entryFeeAc = 400,
+            prizePoolAc = 10000,
+            perKillAc = 0,
+            startTime = "2026-11-22T13:30:00Z",
+            rewardNotes = config.toJsonString()
+        )
+        val preview = MatchRewardCalculator.buildPrizePreview(dto.toEntity())
+        assertEquals("₹1000", preview.formattedTotalPrizePool)
+        assertEquals(2, preview.placementItems.size)
+        assertEquals("₹600", preview.placementItems[0].formattedInr)
+        assertEquals("₹400", preview.placementItems[1].formattedInr)
+        assertFalse(preview.enablePerKillReward)
+        assertEquals("None", preview.formattedPerKill)
+        assertEquals("", preview.perKillSummaryText)
+    }
+
+    @Test
+    fun testMultiPlacementOrganiserCustomAmountsPreview() {
+        val config = TournamentRewardConfig(
+            enablePlacementRewards = true,
+            placementRewards = mapOf(1 to 5000, 2 to 3000, 3 to 1500, 4 to 500),
+            enablePerKillReward = true,
+            perKillAc = 50,
+            maxEligibleKillsCap = 15,
+            notes = "Top 4 squads paid + per-kill bounty"
+        )
+        val dto = com.example.data.remote.dto.TournamentDto(
+            id = "tour-multi-rank",
+            title = "Grand Series",
+            entryFeeAc = 500,
+            prizePoolAc = 10000,
+            perKillAc = 50,
+            startTime = "2026-11-22T13:30:00Z",
+            rewardNotes = config.toJsonString()
+        )
+        val preview = MatchRewardCalculator.buildPrizePreview(dto.toEntity())
+        // Total prize pool must equal the configured placement pool (₹1000) and never add per-kill rewards to it
+        assertEquals("₹1000", preview.formattedTotalPrizePool)
+        assertEquals(4, preview.placementItems.size)
+        assertEquals("1st Place" to "₹500", preview.placementItems[0].label to preview.placementItems[0].formattedInr)
+        assertEquals("2nd Place" to "₹300", preview.placementItems[1].label to preview.placementItems[1].formattedInr)
+        assertEquals("3rd Place" to "₹150", preview.placementItems[2].label to preview.placementItems[2].formattedInr)
+        assertEquals("4th Place" to "₹50", preview.placementItems[3].label to preview.placementItems[3].formattedInr)
+        assertEquals("₹5", preview.formattedPerKill)
+        assertEquals("Earn ₹5 for every confirmed kill. Maximum 15 kills.", preview.perKillSummaryText)
+    }
 }

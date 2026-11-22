@@ -13,24 +13,24 @@ class ArenaXAuthUnitTest {
     @Test
     fun testCleanUrlVariants() {
         assertEquals(
-            "https://soqgylafkwrrvlvuwbhw.supabase.co",
-            SupabaseConfig.cleanUrl("https://soqgylafkwrrvlvuwbhw.supabase.co/rest/v1/")
+            "https://example-project.supabase.co",
+            SupabaseConfig.cleanUrl("https://example-project.supabase.co/rest/v1/")
         )
         assertEquals(
-            "https://soqgylafkwrrvlvuwbhw.supabase.co",
-            SupabaseConfig.cleanUrl("https://soqgylafkwrrvlvuwbhw.supabase.co/rest/v1")
+            "https://example-project.supabase.co",
+            SupabaseConfig.cleanUrl("https://example-project.supabase.co/rest/v1")
         )
         assertEquals(
-            "https://soqgylafkwrrvlvuwbhw.supabase.co",
-            SupabaseConfig.cleanUrl("https://soqgylafkwrrvlvuwbhw.supabase.co/")
+            "https://example-project.supabase.co",
+            SupabaseConfig.cleanUrl("https://example-project.supabase.co/")
         )
         assertEquals(
-            "https://soqgylafkwrrvlvuwbhw.supabase.co",
-            SupabaseConfig.cleanUrl("https://soqgylafkwrrvlvuwbhw.supabase.co/auth/v1/")
+            "https://example-project.supabase.co",
+            SupabaseConfig.cleanUrl("https://example-project.supabase.co/auth/v1/")
         )
         assertEquals(
-            "https://soqgylafkwrrvlvuwbhw.supabase.co",
-            SupabaseConfig.cleanUrl("  https://soqgylafkwrrvlvuwbhw.supabase.co/rest/v1/  ")
+            "https://example-project.supabase.co",
+            SupabaseConfig.cleanUrl("  https://example-project.supabase.co/rest/v1/  ")
         )
     }
 
@@ -83,10 +83,10 @@ class ArenaXAuthUnitTest {
 
     @Test
     fun testParseAuthErrorMessageForNetworkFailure() {
-        val ex = java.net.UnknownHostException("Unable to resolve host \"soqgylafkwrrvlvuwbhw.supabase.co\": No address associated with hostname")
+        val ex = java.net.UnknownHostException("Unable to resolve host \"example-project.supabase.co\": No address associated with hostname")
         val msg = parseAuthErrorMessage(ex)
         assertTrue(msg.contains("Network connection error"))
-        assertFalse(msg.contains("soqgylafkwrrvlvuwbhw"))
+        assertFalse(msg.contains("example-project"))
     }
 
     @Test
@@ -119,4 +119,16 @@ class ArenaXAuthUnitTest {
         assertTrue(com.example.util.TournamentUtils.isValidUuid(validUuid))
         assertFalse(com.example.util.TournamentUtils.isValidUuid("tour_daily_booyah_cup"))
     }
+
+    @Test
+    fun testSupabaseConfigLiveCredentialsPresent() {
+        assertTrue("SUPABASE_URL must be configured in BuildConfig", SupabaseConfig.isUrlConfigured)
+        assertTrue("SUPABASE_ANON_KEY must be configured in BuildConfig", SupabaseConfig.isAnonKeyConfigured)
+        assertTrue("SupabaseConfig.isLiveConfigured must be true", SupabaseConfig.isLiveConfigured)
+        assertTrue(
+            "No Supabase config variables should be missing, found: ${SupabaseConfig.getMissingConfigVariables()}",
+            SupabaseConfig.getMissingConfigVariables().isEmpty()
+        )
+    }
 }
+

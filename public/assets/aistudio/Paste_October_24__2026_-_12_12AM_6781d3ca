@@ -1,0 +1,770 @@
+# REVORA — COMPLETE PRODUCTION-READY NOTIFICATION SYSTEM
+
+## Firebase Cloud Messaging + Supabase + Kotlin + Jetpack Compose
+
+You are working on my existing Revora Android application. Implement the complete notification system described below, end to end, using the current project and its existing architecture.
+
+This is an implementation task, not just a plan or code example. Inspect the actual project, implement the necessary changes, run available builds and tests, fix integration errors, and report exactly what is complete and what still requires external configuration.
+
+Do not stop after generating a plan. Continue through implementation and verification wherever the available environment permits.
+
+---
+
+# 1. EXISTING PROJECT CONTEXT
+
+Android application:
+
+* App name: Revora
+* Application ID: com.aistudio.revora.tqrvsm
+* Language: Kotlin
+* UI: Jetpack Compose
+* Build system: Gradle Kotlin DSL
+* Backend: Existing Supabase project
+* Push provider: Firebase Cloud Messaging (FCM)
+* Local database/cache: Existing Room implementation
+
+Firebase integration has already been added to the Android project.
+
+The current implementation report states:
+
+* `app/google-services.json` has been added.
+* Google Services Gradle plugin is already configured.
+* Firebase BoM is already present.
+* `firebase-messaging` dependency has been added.
+* `RevoraFirebaseMessagingService` exists.
+* `RevoraFcmTokenManager` caches FCM tokens locally.
+* Notification channels, Android 13+ notification permission handling, and notification-tap routing have been implemented.
+* `ArenaXViewModel.handleNotificationIntent()` processes notification navigation.
+* Firebase Console test notifications have successfully reached a physical Android phone.
+* The existing app uses server-side role checks, including `public.is_admin()` and protected user fields.
+
+Existing Supabase tables reported by the previous inspection:
+
+* users
+* wallet_settings
+* wallet_accounts
+* wallet_ledger
+* wallet_deposits
+* wallet_withdrawals
+* refund_requests
+* financial_audit_logs
+* tournaments
+* tournament_matches
+* registrations
+* teams
+* team_members
+* chat_messages
+* support_tickets
+* tournament_results
+* home_banners
+
+Previous inspection reported that the project does not yet contain:
+
+* A device-token registration table
+* A persistent in-app notification table
+* A complete server-side FCM dispatcher
+* A complete automated event-to-notification pipeline
+
+These findings must be verified against the actual current project before making changes. Do not assume previous reports are perfectly accurate.
+
+The Firebase Console test notification working does not prove that automatic Supabase-triggered notifications already work.
+
+---
+
+# 2. PRIMARY OBJECTIVE
+
+Implement a complete notification system with two separate but connected capabilities:
+
+A. Persistent in-app notifications stored in Supabase.
+
+B. Phone push notifications delivered through Firebase Cloud Messaging, including when the app is backgrounded or not actively open, subject to Android permissions, device connectivity, and Google Play Services.
+
+The notification system must be integrated with actual Revora business events.
+
+Do not create fake users, demo notifications, fake tournaments, or hardcoded business records.
+
+Do not change the app's brand or create a new application.
+
+---
+
+# 3. REQUIRED ARCHITECTURE
+
+Use the following architecture:
+
+Android application
+|
+| Authenticated token registration and notification reads
+v
+Supabase Auth + PostgreSQL
+|
+| Transactional notification creation for valid business events
+v
+Persistent user_notifications table
+|
+| Reliable queue/outbox or authenticated database webhook
+v
+Trusted Supabase Edge Function
+|
+| Firebase OAuth2 authentication / FCM HTTP v1
+v
+Firebase Cloud Messaging
+|
+v
+Revora Android devices
+
+Requirements:
+
+1. Supabase is the source of truth for notification records and business-event authorization.
+2. Firebase is the push-delivery transport.
+3. The Android client must never send push messages directly to arbitrary users.
+4. The Android client must never contain a Firebase service-account private key.
+5. Never put the Supabase service-role key or Firebase Admin credentials into Android code, assets, BuildConfig, APK resources, or client-accessible files.
+6. Use the existing authenticated Supabase session for user-specific operations.
+7. Keep in-app notification persistence independent of push delivery success.
+8. A temporary FCM failure must not roll back a valid deposit, withdrawal, registration, cancellation, refund, or prize-distribution transaction.
+9. Never allow notification failures to change wallet balances or tournament results.
+10. Do not use Firebase Analytics, Firebase Crashlytics, or unrelated Firebase services unless they are already required by the project. This task requires FCM.
+11. Use the current supported Firebase Messaging and Supabase SDK APIs compatible with the project's existing dependency versions.
+
+---
+
+# 4. INSPECT THE EXISTING PROJECT FIRST
+
+Before editing:
+
+1. Inspect the actual schema of every relevant Supabase table.
+2. Inspect RLS policies, functions, triggers, indexes, grants, and existing migrations.
+3. Inspect the actual `users` table role representation and its relationship to Supabase Auth users.
+4. Inspect the real wallet approval/rejection/completion workflows.
+5. Inspect tournament cancellation, refunds, registration confirmation, room release, result entry, and prize distribution.
+6. Inspect the actual support ticket and chat data model.
+7. Inspect the existing Firebase messaging service, token manager, AndroidManifest, Gradle catalog, MainActivity, ViewModel, repository, and navigation routes.
+8. Check whether any notification tables, Edge Functions, webhooks, or triggers have been created since the previous report.
+9. Identify actual status values and state transitions from the source code and database.
+10. Do not invent columns, function names, RPC signatures, status values, or navigation routes.
+
+Preserve the project's current schema conventions and naming where practical.
+
+Do not drop, rename, or recreate existing production tables.
+
+---
+
+# 5. DATABASE MIGRATION
+
+Create a new timestamped SQL migration following the project's existing migration naming convention.
+
+Do not rewrite historical migrations.
+
+## A. Device token table
+
+Create a suitable table, normally named `public.user_device_tokens`, with fields equivalent to:
+
+* id: UUID primary key
+* user_id: UUID referencing the correct authenticated user identity
+* device_id: stable app-generated device installation identifier
+* fcm_token: current FCM registration token
+* device_model: optional diagnostic information
+* platform: Android
+* is_active: Boolean
+* created_at
+* updated_at
+* last_seen_at
+
+Adjust the exact schema to match the real project.
+
+Requirements:
+
+* Support multiple devices per user.
+* Enforce the appropriate unique constraint for a user's device installation.
+* Do not assume FCM tokens remain permanent.
+* Token refresh must update the existing registration rather than create uncontrolled duplicates.
+* Never trust a client-supplied user_id without checking it against auth.uid().
+* Do not expose all device tokens to ordinary clients.
+* Store only the minimum device information required.
+
+## B. Notification history table
+
+Create a suitable table, normally named `public.user_notifications`, with fields equivalent to:
+
+* id: UUID primary key
+* user_id: UUID
+* notification_type: stable type identifier
+* title: safe display title
+* body: safe display body
+* destination: validated application destination
+* entity_id: optional relevant entity UUID
+* is_read: Boolean
+* created_at
+* read_at: nullable timestamp
+* idempotency_key: unique deduplication key
+
+Use appropriate foreign keys and indexes.
+
+Do not assume every notification has a related entity.
+
+The notification must remain available even if push delivery fails.
+
+Do not expose another user's notification records.
+
+## C. Push delivery queue/outbox
+
+Implement a reliable dispatch mechanism appropriate for the current Supabase environment.
+
+Prefer a transactional outbox or equivalent reliable queue that records push work without making business transactions depend on FCM availability.
+
+If using a queue or outbox:
+
+* Store the notification ID and required dispatch state.
+* Track attempt count, next attempt time, delivery outcome, and last error safely.
+* Avoid storing unnecessary personal or financial data.
+* Use bounded retry with backoff.
+* Prevent duplicate sends when jobs are retried, while acknowledging that exactly-once delivery cannot be guaranteed by FCM.
+* Ensure concurrent workers cannot process the same job unsafely.
+
+If the current environment supports a suitable Supabase queue or database webhook mechanism, use it appropriately.
+
+Do not assume `pg_net`, Supabase Queues, Vault, or a particular extension is installed. Inspect availability first.
+
+If reliable automatic dispatch cannot be completed because an external prerequisite is missing, implement the safe database and Android portions possible, and clearly report the missing prerequisite.
+
+## D. Security-definer RPC functions
+
+Implement narrowly scoped functions as needed, such as:
+
+* register_device_token
+* unregister_device_token
+* mark_notification_read
+* mark_all_notifications_read
+
+Use actual project conventions for parameter names and return types.
+
+Requirements:
+
+* Set a safe `search_path`.
+* Use `auth.uid()` to determine the authenticated user.
+* Reject unauthorized requests.
+* Never allow a user to register or deactivate another user's token.
+* Never allow a normal user to create notifications for other users.
+* Never allow an ordinary client to mark someone else's notifications as read.
+* Restrict EXECUTE grants to the intended roles.
+* Avoid granting broad table access merely to simplify implementation.
+* Avoid SECURITY DEFINER functions that accept arbitrary recipient IDs and create unrestricted notifications.
+
+Where a function uses SECURITY DEFINER, explicitly verify its authorization logic.
+
+## E. Row Level Security
+
+Enable RLS on all new user-facing tables.
+
+Device tokens:
+
+* Users may register/update only their own device registrations through the secure intended path.
+* Users cannot read all users' tokens.
+* Users cannot manipulate privileged dispatch state.
+* Users cannot write another user's user_id.
+
+Notifications:
+
+* Users can read only their own notifications.
+* Users can mark only their own notifications as read.
+* Ordinary users cannot change the title, body, recipient, destination, type, or idempotency key of existing notifications.
+* Ordinary users cannot insert notifications targeting other users.
+* Backend-only dispatch state must not be writable by ordinary clients.
+
+Verify policies against the actual Supabase role model.
+
+Do not disable RLS or create permissive policies such as `USING (true)` for private data.
+
+---
+
+# 6. TRUSTED SERVER-SIDE FCM DISPATCHER
+
+Implement a Supabase Edge Function, normally:
+
+`supabase/functions/send-fcm/index.ts`
+
+Use the current supported Deno/Supabase approach compatible with this repository.
+
+The function must:
+
+1. Accept work only from the intended trusted server-side mechanism.
+2. Authenticate webhook or internal invocation requests.
+3. Reject arbitrary unauthenticated callers.
+4. Never treat a public anon key alone as sufficient authorization to dispatch notifications.
+5. Read the appropriate Firebase service-account credentials from Supabase Edge Function secrets.
+6. Obtain an OAuth2 access token for Firebase Cloud Messaging HTTP v1.
+7. Send FCM messages to the correct registered active devices.
+8. Support multiple devices for a user.
+9. Handle expired or invalid registration tokens.
+10. Deactivate invalid tokens when FCM explicitly reports that they are no longer registered.
+11. Retry transient failures using the queue/outbox mechanism.
+12. Respect rate limits and bound the number of recipients/messages processed per invocation.
+13. Avoid leaking private credentials, complete FCM tokens, user data, or financial information into logs.
+14. Never return private service-account information in API responses.
+15. Use the correct Firebase project ID derived from verified configuration.
+16. Validate destination values against the same approved destination allowlist used by the app.
+
+Use Firebase FCM HTTP v1, not the deprecated legacy FCM API.
+
+Document the exact secrets needed, including the Firebase service-account credential and any project-specific configuration actually required by the chosen implementation.
+
+Do not invent secret values.
+
+Do not print secret contents in logs or final reports.
+
+Do not claim that secrets are configured unless they have actually been configured and verified.
+
+If the environment does not permit deployment or secret configuration, complete the code and provide the exact remaining setup steps.
+
+---
+
+# 7. AUTOMATIC EVENT-TO-NOTIFICATION PIPELINE
+
+Create notification records only when the relevant business operation has succeeded and the transaction is committed.
+
+Prefer transactional database logic or a reliable outbox so the notification corresponds to a real event.
+
+Never create notifications simply because a row was updated if its meaningful business state did not change.
+
+Use actual schema values and valid state transitions found during inspection.
+
+## A. Admin notifications
+
+Send notifications to authorized ADMIN users for:
+
+* New pending deposit submissions.
+* New pending withdrawal requests.
+* New support tickets.
+* New organizer applications, if a real organizer-application workflow exists.
+* Important tournament cancellations or operational events where appropriate.
+* Relevant security alerts, only where the app has a real event source.
+
+Requirements:
+
+* Resolve recipients using authoritative role data.
+* Do not trust a client-supplied role.
+* Do not notify normal players as administrators.
+* Do not send duplicate alerts for the same event.
+
+Destinations should open the appropriate authorized management screen.
+
+If an event does not exist in the actual app, do not fabricate a table or trigger solely to pretend it is implemented. Report the missing event source.
+
+## B. Organizer notifications
+
+Send notifications to authorized organizers for their own tournaments:
+
+* New confirmed registrations.
+* Upcoming match reminders when supported by an actual schedule.
+* Tournament cancellations.
+* Results or prize-distribution completion.
+* Refund-related outcomes where appropriate.
+* Relevant player support messages when a real relationship exists.
+
+Requirements:
+
+* Verify tournament ownership or organizer assignment server-side.
+* Never send one organizer private data from another organizer's tournaments.
+* Avoid notifying an organizer who is not authorized for the event.
+
+## C. Player notifications
+
+Send notifications to the affected user for:
+
+* Registration confirmation.
+* Match reminders.
+* Room credentials becoming available.
+* Tournament cancellation and actual refund status.
+* Deposit approval or rejection.
+* Withdrawal status changes.
+* Tournament result publication.
+* Prize distribution completion.
+* Admin announcements.
+* Relevant support replies.
+
+Important:
+
+* Match reminders must use the actual stored match time.
+* Do not promise a refund merely because a tournament was cancelled; confirm the actual refund state.
+* Do not promise a prize has been credited until the relevant transaction succeeds.
+* Distinguish withdrawal request approval from payout completion according to the actual business workflow.
+* Never send a room-ready alert before room details are actually released to authorized participants.
+
+## D. Event transition and deduplication rules
+
+For every implemented event:
+
+* Identify the previous and new state.
+* Generate a stable event/idempotency key.
+* Insert the notification once.
+* Dispatch push work only for the corresponding newly created notification/outbox record.
+* Ensure retries do not create duplicate notification history.
+* Make sure notifications do not cause or modify wallet/tournament business state.
+
+Do not alter the financial transaction's core semantics.
+
+---
+
+# 8. ROOM CREDENTIAL PRIVACY
+
+Room ID and password notifications require special protection.
+
+When room credentials become available:
+
+* Notify only confirmed/authorized participants for the relevant tournament.
+* Do not include the raw room password in the push notification title, body, or data payload.
+* Do not include passwords in logs or analytics.
+* Send a generic alert such as: "Your match room details are ready. Open Revora to view them."
+* Use a validated destination such as `room`.
+* Pass only the minimum safe tournament identifier required for navigation.
+* On tap, authenticate the user and re-check their eligibility to view the room details.
+* Never rely on possession of a notification payload as proof of authorization.
+
+Preserve any existing room access controls.
+
+Apply equivalent care to UPI identifiers, wallet details, OTPs, private support content, and other sensitive information.
+
+---
+
+# 9. ANDROID FCM TOKEN REGISTRATION
+
+Integrate the existing `RevoraFcmTokenManager` with Supabase authentication.
+
+Inspect the current login/session restoration/logout flow before changing anything.
+
+Requirements:
+
+* Retrieve the current FCM token asynchronously.
+* Handle `FirebaseMessagingService.onNewToken()` token rotation.
+* Register or update the token only after the user has a valid authenticated Supabase session.
+* Associate the device with the authenticated user.
+* Never accept a user_id from an untrusted UI parameter.
+* Register after login and session restoration.
+* Handle a token refresh while the user is authenticated.
+* On logout, deactivate the current device registration when possible.
+* If offline at logout, do not leave the device permanently associated with a later user's session.
+* Clear local account-specific state appropriately.
+* Support safe account switching on a shared device.
+* Do not block login or logout if notification registration fails.
+* Do not expose full FCM tokens in production logs.
+* Do not store service-account credentials in the Android application.
+
+Generate a stable per-installation device identifier using an appropriate local installation ID.
+
+Do not use IMEI, hardware serial numbers, or unnecessary persistent hardware identifiers.
+
+If the existing Supabase SDK or repository uses different patterns, follow the established architecture rather than introducing a competing networking layer without need.
+
+---
+
+# 10. IN-APP NOTIFICATION CENTER
+
+Add a functional notification center to the existing Revora app.
+
+Inspect the current UI and navigation before choosing where it belongs.
+
+Requirements:
+
+* Display real notifications from Supabase.
+* Show title, message, and timestamp.
+* Show unread/read state.
+* Support marking one notification as read.
+* Support marking all notifications as read.
+* Refresh after new notifications arrive.
+* Update unread count appropriately.
+* Handle empty, loading, error, and offline states.
+* Support pagination or bounded loading if needed.
+* Reuse the existing UI design and theme.
+* Preserve current Home, Tournament, Wallet, Chat, and Profile layouts except where a minimal integration point is necessary.
+* Do not add fake notifications or placeholder users.
+* Enforce ownership through RLS/RPC and authenticated server queries.
+
+Use Supabase Realtime only if it is already available or can be configured safely. Otherwise use a reasonable refresh strategy and explain any additional setup required.
+
+Do not assume Realtime is automatically enabled for new tables.
+
+---
+
+# 11. NOTIFICATION NAVIGATION
+
+Reuse the existing `ArenaXViewModel.handleNotificationIntent()` and current navigation system.
+
+Inspect the actual routes before modifying them.
+
+Support relevant destinations, where implemented:
+
+* home
+* tournaments
+* my_games
+* wallet
+* chat
+* support
+* profile
+* tournament_detail
+* room
+* admin management screens
+* organizer management screens
+* notifications
+
+Requirements:
+
+* Validate destination identifiers against a strict allowlist.
+* Validate UUIDs before treating them as entity identifiers.
+* Reject unknown destinations.
+* Avoid unsafe implicit intents.
+* Use appropriate PendingIntent flags.
+* Ensure notification taps work when the app process is already running and when it must be created.
+* Ensure the user is authenticated before showing protected screens.
+* Re-check authorization before displaying financial details or room credentials.
+* Never trust a notification payload as proof of a role or permission.
+* Avoid creating duplicate screens or broken back-stack behavior.
+
+Do not invent routes without integrating them into the existing navigation implementation.
+
+---
+
+# 12. ANDROID NOTIFICATION CHANNELS AND PERMISSIONS
+
+Inspect the existing service before changing channels.
+
+Preserve or correctly map existing channels:
+
+* `revora_tournaments`
+* `revora_room_credentials`
+* `revora_general_alerts`
+
+Ensure the channel selected for each notification matches an existing registered channel.
+
+Requirements:
+
+* Request POST_NOTIFICATIONS on Android 13+.
+* Do not repeatedly show permission prompts after denial.
+* Explain why notifications are useful before requesting permission where appropriate.
+* Handle denied permission gracefully.
+* Respect user-disabled notification channels.
+* Use appropriate priority and importance without misleading the user.
+* Do not claim that high importance overrides Android notification settings.
+* Avoid sensitive lock-screen content.
+* Ensure notification icons use a valid existing resource.
+
+Handle notification/data payloads correctly in foreground and background.
+
+Be aware that notification messages containing a `notification` payload can be displayed by Android automatically while the app is in the background; avoid showing the same message a second time from custom service code.
+
+Do not assume every data-only message will be delivered immediately when the app is force-stopped, restricted by the OS, offline, or subject to battery optimizations.
+
+---
+
+# 13. ADMIN ANNOUNCEMENTS
+
+Inspect whether Revora already has an announcement or important-notice workflow.
+
+If one exists, reuse it.
+
+If none exists, add the minimum required secure functionality so authorized admins can publish announcements to players.
+
+Requirements:
+
+* Only authorized administrators may create or publish global announcements.
+* Validate and sanitize title/body lengths and content.
+* Support publication and expiry where appropriate.
+* Persist announcements/notifications in Supabase.
+* Avoid duplicate sends.
+* Do not allow ordinary players to create global notifications.
+* Do not automatically grant organizers admin-level broadcast permissions.
+* If organizers are allowed to publish announcements, scope them only to authorized tournaments or users according to the real role model.
+
+Do not add unsupported promises or unrelated third-party branding.
+
+---
+
+# 14. NOTIFICATION PREFERENCES
+
+Implement reasonable notification preferences if they fit the existing app architecture.
+
+Potential categories:
+
+* Tournament updates
+* Match reminders
+* Wallet status
+* Announcements
+* Support
+
+Requirements:
+
+* Respect Android-level notification permission and channel settings.
+* Store server-side preferences only if the database and application can enforce them correctly.
+* Never disable mandatory security or financial status records merely because a user hides an optional category.
+* Distinguish in-app notification history from optional push delivery preferences.
+* Avoid adding a large unrelated settings screen.
+
+If preferences would significantly expand the scope, implement a minimal safe version and report any deferred items clearly.
+
+---
+
+# 15. RELIABLE DELIVERY AND OPERATIONS
+
+Implement operational safeguards appropriate to the chosen design.
+
+Requirements:
+
+* Record dispatch state and errors without leaking secrets.
+* Use bounded retries with exponential backoff for transient failures.
+* Stop retrying permanently invalid FCM tokens.
+* Prevent one failing token from blocking delivery to other devices.
+* Process recipients in bounded batches.
+* Make duplicate event creation safe.
+* Avoid unbounded database queries.
+* Add indexes appropriate for user notification retrieval and pending dispatch.
+* Ensure queue processing can resume after temporary service interruption.
+* Avoid infinite retry loops.
+* Do not claim that FCM provides guaranteed exactly-once delivery.
+* Do not claim a message is delivered to a device based solely on an HTTP request being accepted by FCM.
+
+Where available, include a secure administrative diagnostic path that does not allow arbitrary recipients or message contents.
+
+---
+
+# 16. DATABASE MIGRATION AND DEPLOYMENT SAFETY
+
+Create the required migration and Edge Function code in the repository.
+
+Before any production deployment:
+
+* Review generated SQL against the actual schema.
+* Preserve existing RLS policies and financial functions.
+* Do not disable RLS.
+* Do not expose service-role credentials.
+* Do not reset the database.
+* Do not delete production records.
+* Do not rewrite historical migrations.
+* Avoid destructive schema changes.
+* Use additive, reversible changes where practical.
+* Do not change existing wallet balances, deposit statuses, withdrawal statuses, refunds, tournament results, or payout calculations.
+* Do not deploy destructive SQL automatically.
+
+If direct Supabase access is available, inspect current objects before preparing changes. Do not assume repository migrations are already applied to the live database.
+
+If deployment requires an explicit user action, provide the exact safe commands or dashboard steps.
+
+Clearly distinguish:
+
+1. Code written locally.
+2. Build/tests completed.
+3. SQL migration applied.
+4. Edge Function deployed.
+5. Secrets configured.
+6. Physical-device push delivery verified.
+
+Never report a step as completed unless it was actually completed and verified.
+
+---
+
+# 17. REQUIRED TESTS
+
+Add or update tests appropriate to the existing project.
+
+## Android tests
+
+Test:
+
+* FCM token manager behavior.
+* Empty or invalid token handling.
+* Token refresh.
+* Destination allowlist.
+* UUID/entity identifier validation.
+* Sensitive text sanitization.
+* Notification channel selection.
+* Duplicate notification avoidance for notification payload handling.
+* Notification permission behavior where testable.
+* Safe notification intent handling.
+* Authentication-dependent token registration.
+* Logout/account-switching behavior where practical.
+
+## Backend/database tests
+
+Test:
+
+* Users cannot read another user's notification history.
+* Users cannot register tokens for another user.
+* Users cannot deactivate another user's token.
+* Ordinary clients cannot create global notifications.
+* Admin-only events target verified admins.
+* Organizer events respect tournament ownership.
+* Players receive only notifications intended for them.
+* Room credentials are never included in push payloads.
+* Duplicate event processing does not duplicate notification records.
+* Failed FCM delivery does not roll back business transactions.
+* Invalid tokens are deactivated safely.
+* Unauthorized dispatcher requests are rejected.
+
+Use the actual testing framework and environment available. Do not claim a test passed unless it was executed.
+
+---
+
+# 18. BUILD, VERIFICATION, AND FINAL REPORT
+
+After implementing the changes:
+
+1. Run the available Gradle build.
+2. Run relevant unit tests.
+3. Check for manifest, Kotlin, dependency, SQL, and Edge Function errors.
+4. Inspect the final diff for accidental changes to unrelated functionality.
+5. Fix errors introduced by the notification implementation.
+6. Do not silently suppress build failures or remove tests to obtain a green result.
+
+Return a final report with these sections:
+
+A. Implemented Android files.
+
+B. Implemented SQL migration and database objects.
+
+C. Implemented Edge Functions and dispatch architecture.
+
+D. Notification events supported and their recipient rules.
+
+E. RLS/security changes.
+
+F. Build and test results.
+
+G. Firebase Console requirements.
+
+H. Supabase deployment steps and required secret names.
+
+I. Exact remaining actions requiring my manual setup.
+
+J. Physical-device testing checklist.
+
+K. Features that remain incomplete and the precise reason.
+
+Do not merely tell me to implement the next steps myself when you can implement them in the current workspace.
+
+Do not claim production readiness if deployment, secrets, database application, or real device tests remain incomplete.
+
+---
+
+# 19. ABSOLUTE PRESERVATION RULES
+
+The existing Revora application must remain intact.
+
+Do not:
+
+* Rename Revora or change its application ID.
+* Create a new Android project.
+* Replace the current Supabase project.
+* Replace working authentication.
+* Break login, signup, password recovery, or session restoration.
+* Modify wallet conversion rules or balances.
+* Break deposits, withdrawals, refunds, or audit logging.
+* Change tournament registration, cancellation, room access, result entry, or prize-distribution rules.
+* Remove Room database functionality.
+* Weaken RLS or role-based authorization.
+* Add fake users, fake tournaments, demo data, or fabricated notification history.
+* Put Firebase service-account credentials in the APK.
+* Log private credentials or sensitive user data.
+* Send private room passwords, OTPs, or sensitive wallet data through push payloads.
+* Claim untested functionality is complete.
+
+Make the smallest coherent set of changes required for a secure, maintainable implementation.
+
+Begin by inspecting the actual codebase and Supabase objects. Then implement the complete notification system, verify each part, and report any genuine external prerequisites that cannot be completed automatically.

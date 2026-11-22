@@ -79,4 +79,18 @@ object DateTimeUtils {
         }
         return System.currentTimeMillis()
     }
+
+    fun formatRelativeTime(millis: Long): String {
+        val now = System.currentTimeMillis()
+        val diff = (now - millis).coerceAtLeast(0)
+        if (diff < 60_000L) return "Just now"
+        val minutes = diff / 60_000L
+        if (minutes < 60) return "${minutes}m ago"
+        val hours = minutes / 60
+        if (hours < 24) return "${hours}h ago"
+        val days = hours / 24
+        if (days < 7) return "${days}d ago"
+        return formatDateIST(millis)
+    }
 }
+

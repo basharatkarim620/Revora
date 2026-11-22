@@ -28,9 +28,9 @@ data class UserEntity(
 data class TournamentEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val game: String = "Free Fire",
+    val game: String = "Revora Esports",
     val mode: String, // SOLO, DUO, SQUAD
-    val mapName: String, // Bermuda, Purgatory, Kalahari, Alpine, NexTerra
+    val mapName: String, // Prime Arena, Citadel, Outpost, Frontier, Nexus Arena
     val entryFee: Double, // 0.0 for Free
     val prizePool: Double,
     val firstPrize: Double,
@@ -65,15 +65,23 @@ data class HomeBannerEntity(
     @PrimaryKey val id: String,
     val imageUrl: String,
     val title: String,
+    val storagePath: String = "",
+    val explicitDestinationType: String = "",
+    val explicitDestinationValue: String = "",
     val subtitle: String = "",
     val prizePoolAc: Int = 0,
     val entryFeeAc: Int = 0,
     val targetTournamentId: String = "",
     val displayOrder: Int = 0,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val createdBy: String? = null,
+    val createdAt: String = "",
+    val updatedAt: String = ""
 ) {
     val destinationType: String
         get() {
+            val exp = explicitDestinationType.trim().uppercase()
+            if (exp.isNotEmpty() && exp != "NONE") return exp
             val raw = targetTournamentId.trim()
             return when {
                 raw.startsWith("WHATSAPP:", ignoreCase = true) -> "WHATSAPP"
@@ -86,12 +94,15 @@ data class HomeBannerEntity(
                 raw.contains("youtube.com", ignoreCase = true) || raw.contains("youtu.be", ignoreCase = true) -> "YOUTUBE"
                 raw.startsWith("https://", ignoreCase = true) || raw.startsWith("http://", ignoreCase = true) -> "HTTPS"
                 raw.isNotBlank() -> "TOURNAMENT"
+                exp == "NONE" -> "NONE"
                 else -> "NONE"
             }
         }
 
     val destinationValue: String
         get() {
+            val expVal = explicitDestinationValue.trim()
+            if (expVal.isNotEmpty()) return expVal
             val raw = targetTournamentId.trim()
             val prefixes = listOf("WHATSAPP:", "TELEGRAM:", "YOUTUBE:", "HTTPS:", "TOURNAMENT:")
             for (prefix in prefixes) {
@@ -183,15 +194,20 @@ data class TeamMemberEntity(
 @Entity(tableName = "chat_messages")
 data class ChatMessageEntity(
     @PrimaryKey val id: String,
-    val channelType: String, // TEAM, SUPPORT
-    val channelId: String, // teamId or ticketId
+    val channelType: String, // TEAM, SUPPORT, GLOBAL, DIRECT
+    val channelId: String, // teamId, ticketId, global_community, or direct channel
     val senderId: String,
     val senderName: String,
     val senderRole: String, // PLAYER, ORGANIZER, ADMIN
     val message: String,
     val timestamp: Long = System.currentTimeMillis(),
     val isSystemMessage: Boolean = false,
-    val zegoMessageId: String? = null
+    val zegoMessageId: String? = null,
+    val imageUrl: String? = null,
+    val thumbnailUrl: String? = null,
+    val isDeleted: Boolean = false,
+    val deletedAt: Long? = null,
+    val deletedBy: String? = null
 )
 
 @Entity(tableName = "support_tickets")
@@ -225,7 +241,20 @@ data class TournamentResultEntity(
     val calculatedKillReward: Double = 0.0,
     val verificationStatus: String = "VERIFIED", // PENDING_REVIEW, VERIFIED, DISPUTED
     val payoutStatus: String = "CALCULATED" // CALCULATED, APPROVED, PAID
-)
+) {
+    /**
+     * Extracts the permanent player Auth UID (`users.id`) when encoded in the canonical
+     * `res_<tournamentId>_<userId>` primary key.
+     */
+    val resolvedUserId: String
+        get() {
+            val prefix = "res_${tournamentId}_"
+            if (id.startsWith(prefix, ignoreCase = true) && id.length > prefix.length) {
+                return id.substring(prefix.length).trim()
+            }
+            return ""
+        }
+}
 
 // ============================================================================
 // WALLET AND VIRTUAL COIN ECONOMY (Revora Coins — AC)
@@ -323,6 +352,11 @@ data class WalletSettingsEntity(
     val paymentInstructions: String = "1. Open any UPI App (GPay, PhonePe, Paytm, BHIM, Cred).\n2. Send the exact deposit amount to the Admin UPI ID or scan QR.\n3. Note down the 12-digit UTR / UPI Transaction Reference Number.\n4. Enter the UTR number and submit for verification.",
     val currencyName: String = "Revora Coins",
     val currencyCode: String = "AC",
+    val supportEmail: String = "",
+    val whatsappUrl: String = "",
+    val telegramUrl: String = "",
+    val instagramUrl: String = "",
+    val youtubeUrl: String = "",
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -340,5 +374,21 @@ data class RefundRequestEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "user_notifications")
+data class UserNotificationEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val notificationType: String = "GENERAL",
+    val title: String,
+    val body: String,
+    val destination: String = "home",
+    val entityId: String? = null,
+    val isRead: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val readAt: Long? = null,
+    val idempotencyKey: String? = null
+)
+
 
 

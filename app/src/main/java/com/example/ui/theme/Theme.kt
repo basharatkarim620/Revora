@@ -15,45 +15,45 @@ val LocalThemeMode = compositionLocalOf { ThemeMode.SYSTEM }
 val LocalIsDarkTheme = compositionLocalOf { true }
 
 val RevoraDarkColorScheme = darkColorScheme(
-    primary = ElectricBlue,
+    primary = RevoraBrandBlue,
     onPrimary = Color.White,
-    primaryContainer = CardElevated,
-    onPrimaryContainer = TextPrimary,
-    secondary = ElectricCyan,
-    onSecondary = VoidBlack,
-    secondaryContainer = CardElevated,
-    onSecondaryContainer = TextPrimary,
-    tertiary = ElectricCyan,
-    onTertiary = VoidBlack,
-    background = VoidBlack,
-    onBackground = TextPrimary,
-    surface = SurfaceDark,
-    onSurface = TextPrimary,
-    surfaceVariant = CardDark,
-    onSurfaceVariant = TextSecondary,
-    outline = OutlineBorder,
-    outlineVariant = OutlineBorderLight
+    primaryContainer = Revora2026DarkSurfaceElevated,
+    onPrimaryContainer = Revora2026DarkTextPrimary,
+    secondary = RevoraAccentCyan,
+    onSecondary = Revora2026DarkBackground,
+    secondaryContainer = Revora2026DarkSurfaceElevated,
+    onSecondaryContainer = Revora2026DarkTextPrimary,
+    tertiary = RevoraAccentCyan,
+    onTertiary = Revora2026DarkBackground,
+    background = Revora2026DarkBackground,
+    onBackground = Revora2026DarkTextPrimary,
+    surface = Revora2026DarkSurface,
+    onSurface = Revora2026DarkTextPrimary,
+    surfaceVariant = Revora2026DarkSurfaceElevated,
+    onSurfaceVariant = Revora2026DarkTextSecondary,
+    outline = Revora2026DarkDivider,
+    outlineVariant = Revora2026DarkDivider
 )
 
 val RevoraLightColorScheme = lightColorScheme(
-    primary = ElectricBlue,
+    primary = RevoraBrandBlue,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE0F2FE),
-    onPrimaryContainer = LightTextPrimary,
-    secondary = ElectricCyan,
-    onSecondary = LightTextPrimary,
-    secondaryContainer = LightSurface,
-    onSecondaryContainer = LightTextPrimary,
-    tertiary = ElectricCyan,
-    onTertiary = LightTextPrimary,
-    background = LightBackground,
-    onBackground = LightTextPrimary,
-    surface = LightSurface,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightCard,
-    onSurfaceVariant = LightTextSecondary,
-    outline = LightDivider,
-    outlineVariant = LightDivider
+    onPrimaryContainer = Revora2026LightTextPrimary,
+    secondary = RevoraBrandBlue,
+    onSecondary = Color.White,
+    secondaryContainer = Revora2026LightSurfaceElevated,
+    onSecondaryContainer = Revora2026LightTextPrimary,
+    tertiary = RevoraAccentCyan,
+    onTertiary = Revora2026LightTextPrimary,
+    background = Revora2026LightBackground,
+    onBackground = Revora2026LightTextPrimary,
+    surface = Revora2026LightSurface,
+    onSurface = Revora2026LightTextPrimary,
+    surfaceVariant = Revora2026LightSurfaceElevated,
+    onSurfaceVariant = Revora2026LightTextSecondary,
+    outline = Revora2026LightDivider,
+    outlineVariant = Revora2026LightDivider
 )
 
 data class AppSemanticColors(
@@ -62,26 +62,42 @@ data class AppSemanticColors(
     val card: Color,
     val cardElevated: Color,
     val border: Color,
+    val divider: Color = border,
     val textPrimary: Color,
     val textSecondary: Color,
     val textTertiary: Color,
+    val placeholder: Color = Revora2026DarkTextTertiary,
     val primaryAction: Color,
-    val secondaryAccent: Color = ElectricCyan,
+    val buttonText: Color = Color.White,
+    val secondaryAccent: Color = RevoraAccentCyan,
     val isDark: Boolean
-)
+) {
+    val surfacePrimary: Color get() = surface
+    val surfaceElevated: Color get() = cardElevated
+    val backgroundPrimary: Color get() = background
+    val borderSubtle: Color get() = border
+    val cardSurface: Color get() = card
+    val textOnAccent: Color get() = buttonText
+    val error: Color get() = StatusError
+    val warning: Color get() = StatusWarning
+    val success: Color get() = StatusSuccess
+}
 
 val LocalAppColors = compositionLocalOf {
     AppSemanticColors(
-        background = VoidBlack,
-        surface = SurfaceDark,
-        card = CardDark,
-        cardElevated = CardElevated,
-        border = OutlineBorder,
-        textPrimary = TextPrimary,
-        textSecondary = TextSecondary,
-        textTertiary = TextTertiary,
-        primaryAction = ElectricBlue,
-        secondaryAccent = ElectricCyan,
+        background = Revora2026DarkBackground,
+        surface = Revora2026DarkSurface,
+        card = Revora2026DarkSurface,
+        cardElevated = Revora2026DarkSurfaceElevated,
+        border = Revora2026DarkDivider,
+        divider = Revora2026DarkDivider,
+        textPrimary = Revora2026DarkTextPrimary,
+        textSecondary = Revora2026DarkTextSecondary,
+        textTertiary = Revora2026DarkTextTertiary,
+        placeholder = Revora2026DarkTextTertiary,
+        primaryAction = RevoraBrandBlue,
+        buttonText = Color.White,
+        secondaryAccent = RevoraAccentCyan,
         isDark = true
     )
 }
@@ -103,30 +119,36 @@ fun MyApplicationTheme(
 
     val semanticColors = if (isDark) {
         AppSemanticColors(
-            background = VoidBlack,
-            surface = SurfaceDark,
-            card = CardDark,
-            cardElevated = CardElevated,
-            border = OutlineBorder,
-            textPrimary = TextPrimary,
-            textSecondary = TextSecondary,
-            textTertiary = TextTertiary,
-            primaryAction = ElectricBlue,
-            secondaryAccent = ElectricCyan,
+            background = Revora2026DarkBackground,
+            surface = Revora2026DarkSurface,
+            card = Revora2026DarkSurface,
+            cardElevated = Revora2026DarkSurfaceElevated,
+            border = Revora2026DarkDivider,
+            divider = Revora2026DarkDivider,
+            textPrimary = Revora2026DarkTextPrimary,
+            textSecondary = Revora2026DarkTextSecondary,
+            textTertiary = Revora2026DarkTextTertiary,
+            placeholder = Revora2026DarkTextTertiary,
+            primaryAction = RevoraBrandBlue,
+            buttonText = Color.White,
+            secondaryAccent = RevoraAccentCyan,
             isDark = true
         )
     } else {
         AppSemanticColors(
-            background = LightBackground,
-            surface = LightSurface,
-            card = LightCard,
-            cardElevated = LightCardElevated,
-            border = LightDivider,
-            textPrimary = LightTextPrimary,
-            textSecondary = LightTextSecondary,
-            textTertiary = LightTextTertiary,
-            primaryAction = ElectricBlue,
-            secondaryAccent = ElectricCyan,
+            background = Revora2026LightBackground,
+            surface = Revora2026LightSurface,
+            card = Revora2026LightSurface,
+            cardElevated = Revora2026LightSurfaceElevated,
+            border = Revora2026LightDivider,
+            divider = Revora2026LightDivider,
+            textPrimary = Revora2026LightTextPrimary,
+            textSecondary = Revora2026LightTextSecondary,
+            textTertiary = Revora2026LightTextTertiary,
+            placeholder = Revora2026LightTextTertiary,
+            primaryAction = RevoraBrandBlue,
+            buttonText = Color.White,
+            secondaryAccent = RevoraBrandBlue,
             isDark = false
         )
     }

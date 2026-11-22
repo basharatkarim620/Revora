@@ -1,0 +1,1247 @@
+# REVORA VERSION 2.1 — FINAL MASTER IMPLEMENTATION PROMPT
+## Professional UI/UX Refinement, Feature Completion, Image Rendering & Production Safety
+
+### ROLE
+
+Act as a senior Android application architect, expert esports UI/UX designer, Kotlin and Jetpack Compose developer, Supabase backend architect, database security engineer, and QA specialist.
+
+You are upgrading the existing production Android application **REVORA**.
+
+The current Version 2.1 implementation already contains several redesigned screens and features. Your task is to audit the existing implementation and refine it to achieve a genuinely premium, professional esports-platform experience.
+
+This is NOT a new application.
+This is NOT permission to rewrite the entire application.
+This is NOT permission to remove working functionality.
+
+The objective is to improve the quality, completeness, usability, visual hierarchy, image rendering, and functionality of the existing application.
+
+---
+
+# PHASE 1 — AUDIT THE CURRENT VERSION 2.1 IMPLEMENTATION
+
+Before changing code:
+
+1. Inspect the complete Android project.
+2. Review all existing Version 2.1 screens and components.
+3. Inspect the current Home, Find Your Squad, Recruit Players, Tournament Configuration, Chat, Championships, Profile, Wallet, and Control Center screens.
+4. Review existing Kotlin files, ViewModels, repositories, navigation, Compose components, and Room database.
+5. Inspect Supabase tables, relationships, RLS policies, RPC functions, Storage buckets, and existing data.
+6. Identify which new features are connected to real backend data and which are only UI implementations.
+7. Inspect the existing image-loading system.
+8. Identify incomplete functionality, missing images, clipped layouts, duplicate entries, navigation problems, and visual inconsistencies.
+
+Use the existing implementation wherever possible.
+
+Do not create duplicate screens or duplicate backend functionality.
+
+Prepare a clear internal audit and implementation plan before making changes.
+
+---
+
+# PHASE 2 — NON-NEGOTIABLE PRESERVATION RULES
+
+Preserve all working Version 1.3 and Version 2.1 functionality.
+
+Do not break:
+
+- Authentication and registration.
+- User profiles.
+- Game UID functionality.
+- Tournament creation and editing.
+- Tournament registration.
+- Entry fees and payments.
+- Wallet balances and transactions.
+- Deposit and withdrawal workflows.
+- Prize distribution.
+- Tournament cancellation and refunds.
+- Room ID and password management.
+- Tournament scoring.
+- Existing Firebase push notifications.
+- Existing Supabase integrations.
+- Existing administrative permissions.
+- Existing production data.
+
+Never:
+
+- Delete production records.
+- Drop existing tables or columns.
+- Truncate tables.
+- Remove working RPC functions.
+- Replace working tournament logic unnecessarily.
+- Disable RLS to make features work.
+- Expose private user information.
+- Introduce destructive Room migrations.
+- Add fake users, fake teams, fake tournaments, or fake statistics.
+- Create duplicate tournament or chat workflows.
+
+All backend modifications must be minimal, additive, secure, and backward-compatible.
+
+---
+
+# PHASE 3 — GLOBAL PROFESSIONAL UI DESIGN SYSTEM
+
+The entire Revora application must look as though it has been designed by an experienced professional mobile UI/UX design team.
+
+Design principles:
+
+- Premium esports identity.
+- Clean visual hierarchy.
+- Consistent spacing.
+- Modern typography.
+- Balanced cards.
+- Professional vector icons.
+- Clear navigation.
+- Readable text.
+- Responsive layouts.
+- Minimal unnecessary decoration.
+- Excellent usability on small Android screens.
+
+Avoid:
+- Messy layouts.
+- Excessive empty space.
+- Overcrowded cards.
+- Clipped horizontal controls.
+- Unnecessary scrolling.
+- Random colors.
+- Inconsistent icon styles.
+- Excessive gradients and glow.
+- Generic unfinished-looking UI.
+
+## Existing Revora logo
+
+CRITICAL:
+
+**KEEP THE EXISTING REVORA APP LOGO EXACTLY UNCHANGED.**
+
+Do not redesign, replace, recolor, regenerate, or modify:
+
+- Existing Revora logo.
+- Launcher icon.
+- Existing notification logo.
+
+The requested icon redesign applies only to individual feature and section icons.
+
+## Professional feature icon system
+
+Create one consistent vector icon family across the application.
+
+Use:
+- Consistent geometry.
+- Consistent stroke thickness.
+- Matching proportions.
+- Proper alignment.
+- Consistent sizing.
+- Restrained Revora blue/cyan accents.
+
+Examples:
+
+- Create Tournament: trophy.
+- Results: leaderboard.
+- Championships: medal.
+- Wallet: professional wallet symbol.
+- Players: group icon.
+- Teams: team formation icon.
+- Broadcast: announcement icon.
+- Support: headset.
+- Settings: precision gear.
+- Banners: image icon.
+
+Do not use random emoji, mismatched clip-art, or unnecessary decorative 3D effects.
+
+## Theme colors
+
+Light theme:
+
+- Background: #FFFFFF
+- Card: #FAFAFA
+- Primary text: #262626
+- Secondary text: #595959
+- Placeholder: #737373
+- Divider: #DBDBDB
+- Primary blue: #0095F6
+- Button text: #FFFFFF
+
+Dark theme:
+
+- Background: #121212
+- Card: #1E1E1E
+- Primary text: #FFFFFF
+- Secondary text: #D0D0D0
+- Placeholder: #A3A3A3
+- Divider: #383838
+- Primary blue: #168FF0
+- Button text: #FFFFFF
+
+Use centralized theme-aware color tokens.
+
+Maintain Light, Dark, and System modes.
+
+Audit actual contrast across every screen. No faint text on white backgrounds or unreadable text on dark cards.
+
+---
+
+# PHASE 4 — GLOBAL IMAGE LOADING AND DISPLAY FIX
+
+THIS IS A CRITICAL REQUIREMENT.
+
+The current application has an image-rendering problem. Images are not consistently appearing across different sections.
+
+Treat this as a global image-loading and rendering defect.
+
+Do not simply replace missing images with icons.
+
+Audit:
+
+1. Supabase Storage bucket configuration.
+2. Image URLs and storage paths.
+3. Public URL generation.
+4. Signed URL generation.
+5. Expired signed URLs.
+6. RLS and Storage access policies.
+7. Android image loader configuration.
+8. Coil or existing image-loading dependencies.
+9. Network and decoding errors.
+10. Image caching.
+11. Compose image dimensions and clipping.
+12. Placeholder and error handling.
+
+Verify the actual bucket names and existing storage structure before changing anything.
+
+## Images that must display correctly
+
+### Home
+- Banner carousel images.
+
+### Match Modes
+- Uploaded mode thumbnails.
+
+### Matches and Tournaments
+- Tournament thumbnails.
+- Tournament banners.
+- Match images, where applicable.
+
+### Find Your Squad
+- Team logos.
+- Team leader avatars.
+
+### Recruit Players
+- Player profile pictures.
+
+### Chat
+- User avatars.
+- Sender profile pictures.
+- Conversation avatars.
+
+### Championships
+- Championship cover images.
+- Participating team logos.
+- Relevant match thumbnails.
+
+### Profile
+- Player DP/profile picture.
+
+## Image loading behavior
+
+Implement:
+
+- Proper loading indicators.
+- Graceful error placeholders.
+- Correct image scaling.
+- Appropriate aspect ratios.
+- Smooth image rendering.
+- Efficient caching.
+- Correct image refresh behavior.
+
+For private files, use authorized signed URLs or another secure existing access mechanism.
+
+Do not make private buckets public simply to display images.
+
+Do not expose private image paths or user information.
+
+When a real uploaded image exists, display that image instead of substituting a generic icon.
+
+Do not generate fake player pictures or fake team logos.
+
+---
+
+# PHASE 5 — FIND YOUR SQUAD COMPLETE REDESIGN
+
+The current Find Your Squad screen needs substantial improvement.
+
+Problems observed:
+
+- Excessive empty space.
+- Weak visual hierarchy.
+- Basic repetitive cards.
+- Clipped role filters.
+- Missing team logos and player DPs.
+- Unclear actions.
+- Insufficient team/player identity.
+
+Redesign it as a premium esports recruitment and discovery experience.
+
+## Main screen structure
+
+1. Compact professional header.
+2. Find a Team / Recruit Players selector.
+3. Search.
+4. Filter controls.
+5. Relevant results.
+6. Clear navigation and actions.
+
+Avoid unnecessary vertical empty space.
+
+## Find a Team
+
+Display teams looking for players.
+
+Each team card should contain:
+
+- Team logo.
+- Team name.
+- Team leader.
+- Game mode.
+- Team type.
+- Required roles.
+- Available slots.
+- Recruitment status.
+- Relevant skill/playstyle requirements.
+- Region or language, only if supported by actual data.
+- Verification indicator, only if genuinely verified.
+
+Actions:
+
+- View Team.
+- Request to Join.
+
+When opening View Team, show a dedicated team details page with:
+
+- Team identity.
+- Team logo.
+- Leader information.
+- Existing members.
+- Required positions.
+- Recruitment requirements.
+- Join request action.
+
+## Recruit Players
+
+Display individual players who have made themselves available for recruitment.
+
+Each player card should contain:
+
+- Actual player DP.
+- IGN.
+- Preferred role.
+- Game mode.
+- Skills/playstyle tags.
+- Availability.
+- Relevant statistics, if available.
+- Verification status, if supported.
+
+Actions:
+
+- View Profile.
+- Invite Player.
+
+Do not group all individual players under one artificial squad.
+
+## Role filters
+
+Support:
+
+- All Roles.
+- Assault.
+- Rush.
+- Sniper.
+- Support.
+- IGL.
+- Other configured roles.
+
+Role filters must be fully accessible.
+
+Never allow chips or buttons to be clipped beyond the screen edge.
+
+Use responsive wrapping or properly scrollable chips with visible indicators.
+
+## Search and filtering
+
+Support appropriate filters for:
+
+- Role.
+- Game mode.
+- Recruitment availability.
+- Team type.
+- Relevant player skills.
+
+Use actual database information.
+
+Do not create duplicate team or player cards.
+
+Do not invent player statistics.
+
+## Recruitment backend
+
+Use the existing compatible tables:
+
+- squad_recruitment_posts.
+- player_availability_posts.
+
+Audit their current structure before modifying anything.
+
+Ensure team recruitment posts and individual player availability posts remain separate.
+
+Implement secure join requests and invitations where required.
+
+Only authorized team leaders should be able to manage their recruitment posts.
+
+---
+
+# PHASE 6 — TOURNAMENT CONFIGURATION COMPLETE REDESIGN
+
+The current Tournament Configuration screen does not clearly expose all steps and options.
+
+Improve it into a professional multi-step tournament creation wizard.
+
+The horizontal navigation must not hide or clip important steps.
+
+Use a responsive stepper or scrollable step navigation with:
+
+- Current step.
+- Completed steps.
+- Remaining steps.
+- Progress indicator.
+- Back and Next actions.
+
+Make every step discoverable.
+
+## Required configuration structure
+
+### Step 1 — Basic Information
+
+- Tournament thumbnail/banner.
+- Tournament name.
+- Description.
+- Game.
+- Match mode.
+- Solo/Duo/Squad or relevant format.
+- Map.
+- Tournament type.
+
+### Step 2 — Entry & Timing
+
+- Entry fee.
+- Registration opening.
+- Registration closing.
+- Tournament start time.
+- Time zone.
+- Registration rules.
+- Payment configuration using existing workflows.
+
+### Step 3 — Match Schedule
+
+- Match dates.
+- Match times.
+- Number of matches.
+- Match order.
+- Maps.
+- Stages, if applicable.
+
+### Step 4 — Mode-Specific Settings
+
+Show only the configuration relevant to the selected match mode.
+
+BR Solo:
+- Individual slots.
+- Solo rules.
+- Placement scoring.
+- Kill scoring.
+
+BR Duo:
+- Two-player teams.
+- Team slots.
+- Duo scoring.
+
+BR Squad:
+- Four-player teams.
+- Squad slots.
+- Placement points.
+- Kill points.
+- Team rules.
+
+CS 1v1:
+- Two individual competitors.
+- Round configuration.
+- Winner determination.
+- Match score.
+
+CS 2v2:
+- Team configuration.
+- Team slots.
+- Round settings.
+- Scoring.
+
+CS 4v4:
+- Team configuration.
+- Team slots.
+- Match rounds.
+- Score settings.
+
+CS 1 Tap:
+- Applicable individual/team configuration.
+- Round and winner rules.
+
+CS Match:
+- Applicable match format and scoring.
+
+Lone Wolf modes:
+- Correct individual or team configuration.
+- Round settings.
+- Winner determination.
+
+Free Match:
+- Relevant custom match configuration.
+
+Only display settings that apply to the selected mode.
+
+Do not show irrelevant BR settings in CS or Lone Wolf tournaments.
+
+### Step 5 — Slots & Participants
+
+- Maximum participants.
+- Team size.
+- Available slots.
+- Registration limits.
+- Replacement rules, if supported.
+- Eligibility.
+
+### Step 6 — Scoring & Points
+
+- Placement points.
+- Kill points.
+- Winner points.
+- Tie-breaker.
+- Mode-specific scoring.
+- Score validation.
+
+### Step 7 — Prize & Rewards
+
+- Prize pool.
+- Placement rewards.
+- Kill rewards.
+- Special awards.
+- Distribution rules.
+
+Preserve existing financial and reward calculations.
+
+### Step 8 — Room Configuration
+
+- Room ID.
+- Room password.
+- Room publication status.
+- Credential release time, if supported.
+- Eligible participant notification.
+
+Preserve existing room credential security.
+
+### Step 9 — Rules & Eligibility
+
+- Minimum requirements.
+- Participation rules.
+- Fair-play rules.
+- Restrictions.
+- Custom rules.
+
+### Step 10 — Review & Publish
+
+Show a complete tournament preview.
+
+Allow the authorized creator to review all configured settings before publishing.
+
+Validate all required fields.
+
+Prevent invalid or incomplete tournaments from being published.
+
+## Critical preservation requirement
+
+Audit existing Version 1.3 tournament creation fields before modifying the form.
+
+Do not accidentally remove existing settings.
+
+The new wizard must preserve the existing backend creation workflow and save all configured values correctly.
+
+---
+
+# PHASE 7 — CHAT COMPLETE REDESIGN
+
+The current Chat screen looks basic and needs a more polished messaging experience.
+
+Create a modern, professional gaming-community messenger.
+
+## Main Chat screen
+
+Structure:
+
+1. Chat header.
+2. Search bar.
+3. Friend Requests icon with unread count.
+4. Three clear categories:
+   - Global.
+   - Personal.
+   - Squads.
+5. Recent Conversations.
+
+Do not introduce confusing duplicate navigation.
+
+Do not mix Support Desk into the three chat categories.
+
+Support Desk must remain a separate support destination.
+
+## Conversation list
+
+Each conversation must display:
+
+- Actual user DP or team avatar.
+- IGN or team name.
+- Last message.
+- Timestamp.
+- Unread count.
+- Online indicator where supported.
+
+Use proper image-loading functionality.
+
+Do not display generic icons instead of available real avatars.
+
+## Global Chat
+
+- Public Revora community messages.
+- Sender avatar.
+- Sender IGN.
+- Grouped consecutive messages.
+- Proper timestamps.
+- Clear sender/receiver styling.
+
+## Personal Chat
+
+- Accepted friends only.
+- One-to-one conversations.
+- Actual profile pictures.
+- Proper conversation headers.
+- Read/delivered indicators where supported.
+- Unread message count.
+
+## Squads / Team Chat
+
+- Private team group conversations.
+- Only actual accepted team members.
+- Team identity and logo.
+- Clear sender identity.
+- Correct member permissions.
+
+## Message UI
+
+Use:
+
+- Own messages aligned right.
+- Received messages aligned left.
+- Blue styling for own messages.
+- Neutral surface for received messages.
+- Consistent corner radius.
+- Proper message grouping.
+- Readable timestamps.
+- Modern composer.
+- Accessible send button.
+- Appropriate keyboard behavior.
+
+Improve spacing and message-area proportions.
+
+Avoid oversized empty areas and cramped bubbles.
+
+## Friends
+
+Support:
+
+- Search by IGN or UID.
+- Public profile preview.
+- Friend requests.
+- Accept/decline.
+- Sent requests.
+- Blocked players.
+- Accepted friends.
+
+Keep friend permissions independent of team membership.
+
+## Security
+
+Preserve secure messaging rules.
+
+Do not expose mobile numbers or private profile details.
+
+Use secure Supabase RLS and backend authorization.
+
+Do not allow unauthorized users to read private messages.
+
+Do not add voice calls, video calls, voice messages, or media sending unless explicitly approved.
+
+---
+
+# PHASE 8 — ESPORTS CHAMPIONSHIPS FLAGSHIP EXPERIENCE
+
+Esports Championships must become one of the most attractive sections of Revora.
+
+It should look like a serious competitive esports event platform, not an ordinary tournament listing.
+
+## Championship discovery
+
+Create premium championship cards featuring:
+
+- Actual championship cover.
+- Championship name.
+- Game and match mode.
+- Format.
+- Prize pool.
+- Number of participating teams.
+- Stage count.
+- Event status.
+- Registration status.
+
+Use proper image aspect ratios and polished card composition.
+
+## Championship details page
+
+Provide clearly separated sections:
+
+1. Overview.
+2. Participating Teams.
+3. Stages.
+4. Match Schedule.
+5. Standings.
+6. Results.
+7. Prize Distribution.
+8. Rules.
+
+## Stage progression
+
+Display a professional progression interface.
+
+Example:
+
+QUALIFIERS → SEMI-FINALS → GRAND FINAL
+
+Only show stages configured for that championship.
+
+## Participating teams
+
+Display:
+
+- Actual team logos.
+- Team names.
+- Current standings.
+- Match participation.
+- Relevant statistics.
+
+## Match schedule
+
+Use clear match cards containing:
+
+- Match number.
+- Stage.
+- Date/time.
+- Teams.
+- Map or mode.
+- Status.
+- Results when published.
+
+## Match-by-match results
+
+Support:
+
+- Individual match standings.
+- Cumulative championship standings.
+- Placement points.
+- Kill points.
+- Configured tie-breakers.
+- Final ranking.
+- Prize distribution.
+
+Users must be able to access both an individual match result page and match-specific tabs inside the championship results dashboard.
+
+## Championship visual identity
+
+Use premium event-style design.
+
+Make the championship banner prominent.
+
+Use restrained blue/cyan accents and consistent typography.
+
+Do not copy third-party game or esports branding, official logos, character artwork, or copyrighted tournament assets.
+
+Keep the existing Revora logo unchanged.
+
+Use actual backend data, not fabricated event statistics.
+
+---
+
+# PHASE 9 — HOME SCREEN REFINEMENT
+
+Preserve the approved Home section order:
+
+1. Banner.
+2. Tournament Hub.
+3. Find Your Squad.
+4. Esports Championships.
+5. Match Modes.
+
+## Banner
+
+- Image-only 16:9.
+- Admin/organizer managed.
+- Five-second auto-scroll.
+- Pause on user interaction.
+- External indicators.
+- Correct navigation destinations.
+- No unnecessary text overlays.
+
+## Tournament Hub
+
+Three single-line options:
+
+- Upcoming Matches.
+- My Matches.
+- Completed.
+
+Each opens its own dedicated screen.
+
+Completed must not contain cancelled tournaments.
+
+## Find Your Squad
+
+Use the redesigned team/player discovery screens described in Phase 5.
+
+## Esports Championships
+
+Use the flagship championship design described in Phase 8.
+
+## Match Modes
+
+Preserve these 14 modes:
+
+1. BR Full Map.
+2. BR Survival.
+3. BR Rush.
+4. Only UMP.
+5. Free Match.
+6. CS 1v1.
+7. CS 2v2.
+8. CS 4v4.
+9. CS 1 Tap.
+10. CS Match.
+11. Lone Wolf 1v1.
+12. Lone Wolf 2v2.
+13. Lone Wolf Duos.
+14. Lone Wolf Headshot.
+
+BR Survival 2 must remain removed.
+
+Every mode should display its actual uploaded image when available.
+
+Each mode opens its correct filtered tournament listing.
+
+---
+
+# PHASE 10 — ADMIN & ORGANIZER CONTROL CENTER
+
+Preserve the existing dedicated full-screen Control Center.
+
+Improve its design and accessibility.
+
+## Dashboard overview
+
+Show:
+
+- Relevant statistics.
+- Pending actions.
+- Quick actions.
+- Clear management categories.
+
+Use real backend data only.
+
+## Nine management categories
+
+1. Tournament Management.
+2. Championship Management.
+3. Results & Scoring.
+4. Player & Team Management.
+5. Wallet & Payments.
+6. Communication & Content.
+7. Community & Support.
+8. Configuration.
+9. Activity & Audit Logs.
+
+Use consistent professional feature icons.
+
+## Tournament categories
+
+Separate:
+
+- Current / Live.
+- Upcoming.
+- Completed.
+- Cancelled.
+
+Add search, useful filters, accurate counts, and status-specific actions.
+
+## Individual tournament management
+
+Keep separate sections for:
+
+- Overview.
+- Room Credentials.
+- Registered Players / Teams.
+- Slot Management.
+- Results & Winner Publishing.
+- Match Actions.
+- Notifications.
+
+Preserve existing workflows.
+
+## Role permissions
+
+Admin:
+- Full authorized access.
+
+Organizer:
+- Only their own tournaments and championships.
+- Authorized participant and result management.
+- Authorized room management.
+- Authorized publication and finalization.
+
+Enforce these permissions in backend authorization and Supabase RLS, not just by hiding buttons.
+
+---
+
+# PHASE 11 — JOIN AND VIEW CREDENTIALS
+
+Preserve the approved registration flow.
+
+Before registration:
+- Join Tournament.
+
+After registration but before room release:
+- Waiting for Credentials.
+
+After room credentials are published:
+- View Credentials.
+
+Do not show View Credentials before successful registration.
+
+Buttons must scroll naturally with the page.
+
+Do not make them permanently sticky.
+
+Maintain minimum 48dp touch height, proper spacing, and no clipping.
+
+Only eligible registered users may access credentials.
+
+---
+
+# PHASE 12 — LIGHT/DARK THEME AUDIT
+
+Perform a complete theme audit.
+
+Test all screens in:
+
+- Light.
+- Dark.
+- System Default.
+
+Verify:
+
+- Primary text.
+- Secondary text.
+- Placeholder text.
+- Buttons.
+- Cards.
+- Dividers.
+- Icons.
+- Tables.
+- Dialogs.
+- Inputs.
+- Empty states.
+- Error states.
+- Selected states.
+- Disabled states.
+
+All text must remain clearly readable.
+
+Use centralized semantic theme colors.
+
+Do not use random hardcoded colors.
+
+---
+
+# PHASE 13 — SUPABASE AND BACKEND SECURITY
+
+Audit the existing Version 2.1 migration:
+
+20261108_revora_v2_1_additive_schema.sql
+
+Review:
+
+- championships.
+- championship_stages.
+- squad_recruitment_posts.
+- player_availability_posts.
+- admin_audit_logs.
+- app_configurations.
+
+Verify:
+
+1. Table structures.
+2. Primary keys.
+3. Foreign keys.
+4. Indexes.
+5. RLS policies.
+6. Admin permissions.
+7. Organizer ownership restrictions.
+8. Authenticated user permissions.
+9. Storage access.
+10. Data validation.
+
+Do not assume that a table is secure merely because it exists.
+
+Do not execute migrations automatically against production.
+
+First provide an audit of the required changes and any risks.
+
+Never make private Storage buckets public just to fix images.
+
+Do not expose mobile numbers, private messages, or confidential room credentials.
+
+---
+
+# PHASE 14 — WALLET AND FINANCIAL INTEGRITY
+
+Preserve the existing financial architecture.
+
+Maintain:
+
+- Deposit requests.
+- UTR uniqueness.
+- Withdrawal status transitions.
+- Atomic ledger operations.
+- Idempotency.
+- Refunds.
+- Existing wallet calculations.
+- Authorized approvals.
+
+Do not introduce duplicate payment logic.
+
+Do not create fake balances or transactions.
+
+Test all financial operations after modifications.
+
+---
+
+# PHASE 15 — FIREBASE NOTIFICATIONS
+
+Preserve the existing Firebase notification system.
+
+Audit and retain:
+
+- Device token registration.
+- RevoraFirebaseMessagingService.
+- send-fcm Edge Function.
+- Notification outbox.
+- Notification history.
+- Deep-link routing.
+- Notification center.
+- Unread badges.
+
+Do not introduce duplicate notification infrastructure.
+
+Verify relevant Admin, Organizer, and Player notifications.
+
+---
+
+# PHASE 16 — QUALITY ASSURANCE
+
+Do not stop after UI implementation.
+
+## Visual tests
+
+Test:
+
+- Home.
+- Find Your Squad.
+- Recruit Players.
+- Tournament Configuration.
+- Tournament Details.
+- Chat.
+- Championship pages.
+- Admin Control Center.
+- Wallet.
+- Profile.
+
+Test Light and Dark modes.
+
+Test small Android screens.
+
+Test long text.
+
+Test horizontal filters.
+
+Test image loading.
+
+Test scrolling.
+
+Test button accessibility.
+
+Test keyboard behavior.
+
+## Functional tests
+
+Verify:
+
+- Tournament creation.
+- Mode-specific settings.
+- Registration.
+- Payments.
+- Credentials.
+- Results.
+- Championship standings.
+- Recruitment posts.
+- Join requests.
+- Player invitations.
+- Chat permissions.
+- Friend requests.
+- Team chat.
+- Image uploads.
+- Image retrieval.
+- Admin permissions.
+- Organizer permissions.
+- Notifications.
+
+## Regression tests
+
+Verify that all existing Version 1.3 functionality remains operational.
+
+Do not mark a feature complete merely because its screen looks correct.
+
+Every important feature must be connected to its actual backend functionality.
+
+---
+
+# PHASE 17 — IMPLEMENTATION PRIORITY
+
+Follow this order:
+
+### Priority 1 — Image Loading and Global Design
+- Fix missing images.
+- Verify Supabase Storage access.
+- Improve centralized design tokens.
+- Improve typography and icons.
+- Verify Light/Dark readability.
+
+### Priority 2 — Find Your Squad
+- Redesign Find a Team.
+- Redesign Recruit Players.
+- Improve cards, filters, avatars, and logos.
+- Verify real backend data.
+- Implement secure recruitment actions.
+
+### Priority 3 — Tournament Configuration
+- Improve step navigation.
+- Restore all existing configuration fields.
+- Add applicable mode-specific options.
+- Validate all settings.
+- Preserve Version 1.3 tournament creation logic.
+
+### Priority 4 — Chat
+- Redesign chat interface.
+- Fix missing DPs.
+- Improve message grouping.
+- Improve conversation lists.
+- Verify friend and team permissions.
+
+### Priority 5 — Esports Championships
+- Improve championship discovery.
+- Create attractive championship cards.
+- Improve stage progression.
+- Improve standings and results.
+
+### Priority 6 — Admin & Organizer Control Center
+- Refine category navigation.
+- Improve tournament status management.
+- Improve quick actions and pending tasks.
+- Verify backend permissions.
+
+### Priority 7 — Complete Regression Testing
+- Test all existing features.
+- Test all newly refined screens.
+- Verify production data safety.
+- Fix compilation and runtime errors.
+
+---
+
+# PHASE 18 — REQUIRED FINAL REPORT
+
+After completing the implementation, provide a detailed report.
+
+Include:
+
+1. Screens audited.
+2. Screens redesigned.
+3. Image-loading defects identified and fixed.
+4. Find Your Squad improvements.
+5. Tournament Configuration improvements.
+6. Chat improvements.
+7. Championship improvements.
+8. Admin/Organizer improvements.
+9. Backend changes.
+10. Supabase migration changes.
+11. RLS/security verification.
+12. Existing Version 1.3 functionality preserved.
+13. Tests executed and actual results.
+14. Remaining issues.
+15. Manual steps required before production release.
+
+Clearly distinguish between:
+
+- Fully implemented.
+- Partially implemented.
+- UI only.
+- Backend connected and tested.
+- Not yet implemented.
+
+Never report success without verification.
+
+---
+
+# FINAL DIRECTIVE
+
+Your objective is to transform the existing Revora Version 2.1 into a premium, professional esports platform.
+
+The most important improvements are:
+
+1. A genuinely professional Find Your Squad experience.
+2. A complete, mode-aware Tournament Configuration wizard.
+3. A polished Chat experience with visible real profile pictures.
+4. Reliable image loading throughout the application.
+5. An attractive flagship Esports Championships experience.
+6. A professional Admin & Organizer Control Center.
+7. Excellent Light and Dark theme readability.
+
+Keep the existing Revora application logo unchanged.
+
+Preserve all working Version 1.3 features, production data, financial integrity, backend security, and existing authentication.
+
+Do not rewrite working functionality unnecessarily.
+
+Do not invent fake data.
+
+Do not sacrifice backend security for visual convenience.
+
+**First audit. Then plan. Then implement carefully. Finally test everything.**
+
+The final application must look professionally designed, feel smooth to use, and work reliably with real production data.

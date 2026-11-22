@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Cancel
@@ -98,6 +100,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+// Revora Clean Neutral-Blue Palette (Admin Specification)
+// Background #FFFFFF, Cards #FAFAFA, Dividers #DBDBDB, Primary text #262626, Secondary text #737373, Primary blue #0095F6
+private val AdminPureWhite = Color(0xFFFFFFFF)
+private val AdminCardBackground = Color(0xFFFAFAFA)
+private val AdminBorderDivider = Color(0xFFDBDBDB)
+private val AdminPrimaryTextColor = Color(0xFF262626)
+private val AdminSecondaryTextColor = Color(0xFF737373)
+private val RevoraPrimaryBlue = Color(0xFF0095F6)
+
 /**
  * Admin Card to configure Manual UPI payment settings (UPI ID, Payee, QR, Conversion Rates, Limits).
  */
@@ -105,11 +116,16 @@ import java.util.Locale
 fun AdminWalletSettingsCard(
     settings: WalletSettingsEntity,
     onUploadQrImage: ((Context: android.content.Context, uri: Uri, onDone: (String) -> Unit) -> Unit)? = null,
-    onSave: (WalletSettingsEntity) -> Unit
+    onSaveWithResult: ((WalletSettingsEntity, (Boolean, String) -> Unit) -> Unit)? = null,
+    onSave: (WalletSettingsEntity) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val appColors = com.example.ui.theme.LocalAppColors.current
     var isExpanded by remember { mutableStateOf(false) }
     var isUploadingQr by remember { mutableStateOf(false) }
+    var isSavingSettings by remember { mutableStateOf(false) }
+    var qrStatusMessage by remember { mutableStateOf<String?>(null) }
+    var qrStatusIsError by remember { mutableStateOf(false) }
 
     var payeeName by remember(settings) { mutableStateOf(settings.adminPayeeName) }
     var upiId by remember(settings) { mutableStateOf(settings.adminUpiId) }
@@ -121,27 +137,79 @@ fun AdminWalletSettingsCard(
     var maxWithdrawalText by remember(settings) { mutableStateOf(settings.maxWithdrawalAc.toString()) }
     var isDepositEnabled by remember(settings) { mutableStateOf(settings.isDepositEnabled) }
     var isWithdrawalEnabled by remember(settings) { mutableStateOf(settings.isWithdrawalEnabled) }
+    var supportEmail by remember(settings) { mutableStateOf(settings.supportEmail) }
+    var whatsappUrl by remember(settings) { mutableStateOf(settings.whatsappUrl) }
+    var telegramUrl by remember(settings) { mutableStateOf(settings.telegramUrl) }
+    var instagramUrl by remember(settings) { mutableStateOf(settings.instagramUrl) }
+    var youtubeUrl by remember(settings) { mutableStateOf(settings.youtubeUrl) }
 
     val qrPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        if (uri != null) {
-            if (onUploadQrImage != null) {
-                isUploadingQr = true
-                onUploadQrImage(context, uri) { uploadedUrl ->
-                    qrUrl = uploadedUrl
-                    isUploadingQr = false
+        if (uri != null && onUploadQrImage != null) {
+            val previousQrUrl = qrUrl
+            isUploadingQr = true
+            qrStatusMessage = null
+            onUploadQrImage(context, uri) { uploadedUrl ->
+                isUploadingQr = false
+                val cleanUploaded = uploadedUrl.trim()
+                if (cleanUploaded.isNotBlank() && !com.example.data.remote.SupabaseConfig.isLocalDeviceUri(cleanUploaded)) {
+                    val rate = conversionRateText.toIntOrNull() ?: settings.conversionRate
+                    val minDep = minDepositText.toIntOrNull() ?: settings.minDepositInr
+                    val maxDep = maxDepositText.toIntOrNull() ?: settings.maxDepositInr
+                    val minWth = minWithdrawalText.toIntOrNull() ?: settings.minWithdrawalAc
+                    val maxWth = maxWithdrawalText.toIntOrNull() ?: settings.maxWithdrawalAc
+                    val candidateSettings = settings.copy(
+                        adminPayeeName = payeeName.trim(),
+                        adminUpiId = upiId.trim(),
+                        adminUpiQrUrl = cleanUploaded,
+                        conversionRate = rate,
+                        minDepositInr = minDep,
+                        maxDepositInr = maxDep,
+                        minWithdrawalAc = minWth,
+                        maxWithdrawalAc = maxWth,
+                        isDepositEnabled = isDepositEnabled,
+                        isWithdrawalEnabled = isWithdrawalEnabled,
+                        supportEmail = supportEmail.trim(),
+                        whatsappUrl = whatsappUrl.trim(),
+                        telegramUrl = telegramUrl.trim(),
+                        instagramUrl = instagramUrl.trim(),
+                        youtubeUrl = youtubeUrl.trim(),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    if (onSaveWithResult != null) {
+                        isSavingSettings = true
+                        onSaveWithResult(candidateSettings) { success, msg ->
+                            isSavingSettings = false
+                            if (success) {
+                                qrUrl = cleanUploaded
+                                qrStatusMessage = "QR code uploaded & saved to database."
+                                qrStatusIsError = false
+                            } else {
+                                qrUrl = previousQrUrl
+                                qrStatusMessage = msg.ifBlank { "Failed to save QR code URL to wallet_settings." }
+                                qrStatusIsError = true
+                            }
+                        }
+                    } else {
+                        qrUrl = cleanUploaded
+                        onSave(candidateSettings)
+                        qrStatusMessage = "QR code uploaded & saved."
+                        qrStatusIsError = false
+                    }
+                } else {
+                    qrUrl = previousQrUrl
+                    qrStatusMessage = "QR image upload failed. Previous QR code preserved."
+                    qrStatusIsError = true
                 }
-            } else {
-                qrUrl = uri.toString()
             }
         }
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
-        border = BorderStroke(1.dp, FlameYellow.copy(alpha = 0.5f)),
+        colors = CardDefaults.cardColors(containerColor = if (appColors.isDark) appColors.cardElevated else AdminCardBackground),
+        border = BorderStroke(1.dp, if (appColors.isDark) appColors.border else AdminBorderDivider),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -154,7 +222,7 @@ fun AdminWalletSettingsCard(
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = null,
-                        tint = FlameYellow,
+                        tint = RevoraPrimaryBlue,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -162,13 +230,13 @@ fun AdminWalletSettingsCard(
                         Text(
                             text = "ADMIN: MANUAL UPI & ECONOMY SETTINGS",
                             fontWeight = FontWeight.Black,
-                            color = FlameYellow,
+                            color = if (appColors.isDark) Color.White else AdminPrimaryTextColor,
                             fontSize = 12.sp,
                             letterSpacing = 0.5.sp
                         )
                         Text(
                             text = "Configures UPI ID, Payee name, QR, & limits for all players",
-                            color = TextSecondary,
+                            color = if (appColors.isDark) TextSecondary else AdminSecondaryTextColor,
                             fontSize = 10.sp
                         )
                     }
@@ -178,14 +246,14 @@ fun AdminWalletSettingsCard(
                     onClick = { isExpanded = !isExpanded },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, if (isExpanded) FireOrange else OutlineBorder),
+                    border = BorderStroke(1.dp, if (isExpanded) RevoraPrimaryBlue else (if (appColors.isDark) OutlineBorder else AdminBorderDivider)),
                     modifier = Modifier.testTag("btn_toggle_admin_settings")
                 ) {
                     Text(
                         text = if (isExpanded) "COLLAPSE" else "CONFIGURE",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isExpanded) FireOrange else TextSecondary
+                        color = if (isExpanded) RevoraPrimaryBlue else (if (appColors.isDark) TextSecondary else AdminSecondaryTextColor)
                     )
                 }
             }
@@ -197,16 +265,17 @@ fun AdminWalletSettingsCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(CardElevated)
+                        .background(if (appColors.isDark) CardElevated else AdminPureWhite)
+                        .border(1.dp, if (appColors.isDark) appColors.border else AdminBorderDivider, RoundedCornerShape(8.dp))
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(text = "Admin UPI ID", color = TextSecondary, fontSize = 10.sp)
+                        Text(text = "Admin UPI ID", color = if (appColors.isDark) TextSecondary else AdminSecondaryTextColor, fontSize = 10.sp)
                         Text(
                             text = if (settings.adminUpiId.isNotBlank()) settings.adminUpiId else "NOT CONFIGURED",
-                            color = if (settings.adminUpiId.isNotBlank()) FlameYellow else CrimsonRed,
+                            color = if (settings.adminUpiId.isNotBlank()) RevoraPrimaryBlue else CrimsonRed,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
                         )
@@ -234,10 +303,10 @@ fun AdminWalletSettingsCard(
                         .fillMaxWidth()
                         .testTag("input_admin_upi_id"),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameYellow,
-                        unfocusedBorderColor = OutlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                     ),
                     singleLine = true
                 )
@@ -252,10 +321,10 @@ fun AdminWalletSettingsCard(
                         .fillMaxWidth()
                         .testTag("input_admin_payee_name"),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameYellow,
-                        unfocusedBorderColor = OutlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                     ),
                     singleLine = true
                 )
@@ -270,10 +339,10 @@ fun AdminWalletSettingsCard(
                         .fillMaxWidth()
                         .testTag("input_admin_qr_url"),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = FlameYellow,
-                        unfocusedBorderColor = OutlineBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                     ),
                     singleLine = true
                 )
@@ -292,38 +361,52 @@ fun AdminWalletSettingsCard(
                             )
                         },
                         enabled = !isUploadingQr,
-                        border = BorderStroke(1.dp, FlameYellow),
+                        border = BorderStroke(1.dp, RevoraPrimaryBlue),
                         modifier = Modifier.testTag("btn_upload_admin_qr")
                     ) {
                         if (isUploadingQr) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), color = FlameYellow, strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), color = RevoraPrimaryBlue, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("UPLOADING QR...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = FlameYellow)
+                            Text("UPLOADING QR...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = RevoraPrimaryBlue)
                         } else {
-                            Icon(Icons.Default.QrCode, contentDescription = null, tint = FlameYellow, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.QrCode, contentDescription = null, tint = RevoraPrimaryBlue, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("PICK & UPLOAD QR IMAGE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = FlameYellow)
+                            Text("PICK & UPLOAD QR IMAGE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = RevoraPrimaryBlue)
                         }
                     }
 
-                    if (qrUrl.isNotBlank()) {
+                    val normalizedPreviewQr = com.example.data.remote.SupabaseConfig
+                        .normalizeStoragePublicUrl(qrUrl)
+                        .ifBlank { qrUrl.trim() }
+                    if (normalizedPreviewQr.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Color.White)
-                                .border(1.dp, FlameYellow, RoundedCornerShape(8.dp))
+                                .border(1.dp, RevoraPrimaryBlue, RoundedCornerShape(8.dp))
                                 .padding(4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             AsyncImage(
-                                model = qrUrl,
+                                model = normalizedPreviewQr,
                                 contentDescription = "Admin QR Preview",
                                 modifier = Modifier.fillMaxWidth(),
                                 contentScale = ContentScale.Fit
                             )
                         }
                     }
+                }
+
+                qrStatusMessage?.let { statusMsg ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = statusMsg,
+                        color = if (qrStatusIsError) CrimsonRed else NeonGreen,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("txt_admin_qr_status")
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -340,10 +423,10 @@ fun AdminWalletSettingsCard(
                             .weight(1f)
                             .testTag("input_conversion_rate"),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FlameYellow,
-                            unfocusedBorderColor = OutlineBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            focusedBorderColor = RevoraPrimaryBlue,
+                            unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                            focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                            unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                         ),
                         singleLine = true
                     )
@@ -356,10 +439,10 @@ fun AdminWalletSettingsCard(
                             .weight(1f)
                             .testTag("input_min_deposit"),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FlameYellow,
-                            unfocusedBorderColor = OutlineBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            focusedBorderColor = RevoraPrimaryBlue,
+                            unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                            focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                            unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                         ),
                         singleLine = true
                     )
@@ -372,10 +455,10 @@ fun AdminWalletSettingsCard(
                             .weight(1f)
                             .testTag("input_max_deposit"),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FlameYellow,
-                            unfocusedBorderColor = OutlineBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            focusedBorderColor = RevoraPrimaryBlue,
+                            unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                            focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                            unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                         ),
                         singleLine = true
                     )
@@ -395,10 +478,10 @@ fun AdminWalletSettingsCard(
                             .weight(1f)
                             .testTag("input_min_withdrawal"),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FlameYellow,
-                            unfocusedBorderColor = OutlineBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            focusedBorderColor = RevoraPrimaryBlue,
+                            unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                            focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                            unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                         ),
                         singleLine = true
                     )
@@ -411,14 +494,112 @@ fun AdminWalletSettingsCard(
                             .weight(1f)
                             .testTag("input_max_withdrawal"),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = FlameYellow,
-                            unfocusedBorderColor = OutlineBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            focusedBorderColor = RevoraPrimaryBlue,
+                            unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                            focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                            unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
                         ),
                         singleLine = true
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "CONTACT US & OFFICIAL SOCIAL CHANNELS (OPTIONAL)",
+                    fontWeight = FontWeight.Black,
+                    color = RevoraPrimaryBlue,
+                    fontSize = 11.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = supportEmail,
+                    onValueChange = { supportEmail = it },
+                    label = { Text("Support Email (e.g. support@revora.gg)") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_admin_support_email"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = whatsappUrl,
+                    onValueChange = { whatsappUrl = it },
+                    label = { Text("WhatsApp Channel / Support Link (https://...)") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_admin_whatsapp_url"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = telegramUrl,
+                    onValueChange = { telegramUrl = it },
+                    label = { Text("Telegram Channel Link (https://t.me/...)") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_admin_telegram_url"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = instagramUrl,
+                    onValueChange = { instagramUrl = it },
+                    label = { Text("Instagram Link (https://instagram.com/...)") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_admin_instagram_url"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
+                    ),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = youtubeUrl,
+                    onValueChange = { youtubeUrl = it },
+                    label = { Text("YouTube Channel Link (https://youtube.com/...)") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_admin_youtube_url"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = RevoraPrimaryBlue,
+                        unfocusedBorderColor = if (appColors.isDark) OutlineBorder else AdminBorderDivider,
+                        focusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
+                        unfocusedTextColor = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor
+                    ),
+                    singleLine = true
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -427,11 +608,11 @@ fun AdminWalletSettingsCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Enable Player Deposits", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Enable Player Deposits", color = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Switch(
                         checked = isDepositEnabled,
                         onCheckedChange = { isDepositEnabled = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = VoidBlack, checkedTrackColor = NeonGreen)
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = RevoraPrimaryBlue)
                     )
                 }
 
@@ -440,11 +621,11 @@ fun AdminWalletSettingsCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Enable Player Withdrawals", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Enable Player Withdrawals", color = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Switch(
                         checked = isWithdrawalEnabled,
                         onCheckedChange = { isWithdrawalEnabled = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = VoidBlack, checkedTrackColor = NeonGreen)
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = RevoraPrimaryBlue)
                     )
                 }
 
@@ -469,18 +650,43 @@ fun AdminWalletSettingsCard(
                             maxWithdrawalAc = maxWth,
                             isDepositEnabled = isDepositEnabled,
                             isWithdrawalEnabled = isWithdrawalEnabled,
+                            supportEmail = supportEmail.trim(),
+                            whatsappUrl = whatsappUrl.trim(),
+                            telegramUrl = telegramUrl.trim(),
+                            instagramUrl = instagramUrl.trim(),
+                            youtubeUrl = youtubeUrl.trim(),
                             updatedAt = System.currentTimeMillis()
                         )
-                        onSave(updated)
-                        isExpanded = false
+                        if (onSaveWithResult != null) {
+                            isSavingSettings = true
+                            onSaveWithResult(updated) { success, msg ->
+                                isSavingSettings = false
+                                if (success) {
+                                    qrStatusMessage = null
+                                    qrStatusIsError = false
+                                    isExpanded = false
+                                } else {
+                                    qrStatusMessage = msg
+                                    qrStatusIsError = true
+                                }
+                            }
+                        } else {
+                            onSave(updated)
+                            isExpanded = false
+                        }
                     },
+                    enabled = !isUploadingQr && !isSavingSettings,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
                         .testTag("btn_save_payment_settings"),
-                    colors = ButtonDefaults.buttonColors(containerColor = FlameYellow)
+                    colors = ButtonDefaults.buttonColors(containerColor = RevoraPrimaryBlue)
                 ) {
-                    Text("SAVE PAYMENT CONFIGURATION", fontWeight = FontWeight.Black, color = VoidBlack)
+                    Text(
+                        if (isUploadingQr) "UPLOADING QR IMAGE..." else "SAVE PAYMENT CONFIGURATION",
+                        fontWeight = FontWeight.Black,
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -497,63 +703,86 @@ fun AdminDepositRequestCard(
     onReject: () -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
+    val appColors = com.example.ui.theme.LocalAppColors.current
     val dateStr = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(deposit.createdAt))
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
+        colors = CardDefaults.cardColors(containerColor = if (appColors.isDark) appColors.cardElevated else AdminCardBackground),
         border = BorderStroke(
             1.dp,
             when (deposit.status) {
                 "APPROVED" -> StatusSuccess.copy(alpha = 0.5f)
                 "REJECTED" -> StatusError.copy(alpha = 0.5f)
-                else -> StatusWarning.copy(alpha = 0.5f)
+                else -> if (appColors.isDark) appColors.border else AdminBorderDivider
             }
         ),
-        shape = RoundedCornerShape(10.dp)
+        shape = RoundedCornerShape(12.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // Header Row: Request ID & Status
+        Column(modifier = Modifier.padding(14.dp)) {
+            // Header Row: Badge & Status & Date
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Payment,
-                        contentDescription = null,
-                        tint = when (deposit.status) {
-                            "APPROVED" -> StatusSuccess
-                            "REJECTED" -> StatusError
-                            else -> StatusWarning
-                        },
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = deposit.id,
-                        fontWeight = FontWeight.Black,
-                        color = TextPrimary,
-                        fontSize = 12.sp
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when (deposit.status) {
+                                    "APPROVED" -> StatusSuccess.copy(alpha = 0.15f)
+                                    "REJECTED" -> StatusError.copy(alpha = 0.15f)
+                                    else -> RevoraPrimaryBlue.copy(alpha = 0.15f)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Payment,
+                            contentDescription = null,
+                            tint = when (deposit.status) {
+                                "APPROVED" -> StatusSuccess
+                                "REJECTED" -> StatusError
+                                else -> RevoraPrimaryBlue
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "DEPOSIT #${deposit.id.takeLast(8).uppercase()}",
+                            fontWeight = FontWeight.Black,
+                            color = if (appColors.isDark) appColors.textPrimary else AdminPrimaryTextColor,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = dateStr,
+                            color = if (appColors.isDark) appColors.textTertiary else AdminSecondaryTextColor,
+                            fontSize = 10.sp
+                        )
+                    }
                 }
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(
                             when (deposit.status) {
-                                "APPROVED" -> StatusSuccess.copy(alpha = 0.2f)
-                                "REJECTED" -> StatusError.copy(alpha = 0.2f)
-                                else -> StatusWarning.copy(alpha = 0.2f)
+                                "APPROVED" -> StatusSuccess.copy(alpha = 0.15f)
+                                "REJECTED" -> StatusError.copy(alpha = 0.15f)
+                                else -> StatusWarning.copy(alpha = 0.15f)
                             }
                         )
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = deposit.status,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Black,
                         color = when (deposit.status) {
                             "APPROVED" -> StatusSuccess
@@ -564,25 +793,30 @@ fun AdminDepositRequestCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Player Info & Amount
+            // Main Info: Left User Details vs Right Amount
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${deposit.userIgn.ifBlank { "Player" }} (${deposit.userFullName})",
+                        text = deposit.userIgn.ifBlank { deposit.userFullName.ifBlank { "Player" } },
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        fontSize = 12.sp
+                        color = if (appColors.isDark) appColors.textPrimary else AdminPrimaryTextColor,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "User ID: ${deposit.userId} • $dateStr",
-                        color = TextTertiary,
-                        fontSize = 10.sp
+                        text = "User ID: ${deposit.userId}",
+                        color = if (appColors.isDark) appColors.textSecondary else AdminSecondaryTextColor,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -590,46 +824,62 @@ fun AdminDepositRequestCard(
                     Text(
                         text = "₹${deposit.amountInrPaise / 100}",
                         fontWeight = FontWeight.Black,
-                        color = FlameYellow,
-                        fontSize = 14.sp
+                        color = if (appColors.isDark) appColors.textPrimary else AdminPrimaryTextColor,
+                        fontSize = 18.sp
                     )
                     Text(
                         text = "+${deposit.coinAmount} AC",
                         fontWeight = FontWeight.Bold,
-                        color = NeonGreen,
-                        fontSize = 11.sp
+                        color = StatusSuccess,
+                        fontSize = 12.sp
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // UTR & Payer UPI
+            // UTR & Reference Block
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(CardElevated)
-                    .padding(8.dp),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (appColors.isDark) appColors.surface else AdminPureWhite)
+                    .border(1.dp, if (appColors.isDark) appColors.border else AdminBorderDivider, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "UTR / Ref: ${deposit.utrNumber}", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text(
+                        text = "UTR: ${deposit.utrNumber.ifBlank { "N/A" }}",
+                        color = if (appColors.isDark) appColors.textPrimary else AdminPrimaryTextColor,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     if (deposit.payerUpiId.isNotBlank()) {
-                        Text(text = "Payer UPI: ${deposit.payerUpiId}", color = TextSecondary, fontSize = 10.sp)
+                        Text(
+                            text = "UPI: ${deposit.payerUpiId}",
+                            color = if (appColors.isDark) appColors.textSecondary else AdminSecondaryTextColor,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
-                OutlinedButton(
-                    onClick = { clipboardManager.setText(AnnotatedString(deposit.utrNumber)) },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    border = BorderStroke(1.dp, OutlineBorder)
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(10.dp))
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text("COPY", fontSize = 9.sp, color = TextSecondary)
+                if (deposit.utrNumber.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = { clipboardManager.setText(AnnotatedString(deposit.utrNumber)) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, if (appColors.isDark) appColors.border else AdminBorderDivider)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = if (appColors.isDark) appColors.textSecondary else AdminSecondaryTextColor, modifier = Modifier.size(11.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("COPY", fontSize = 9.sp, color = if (appColors.isDark) appColors.textSecondary else AdminSecondaryTextColor, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -641,8 +891,8 @@ fun AdminDepositRequestCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(CardElevated)
-                        .border(1.dp, ElectricCyan.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        .background(if (appColors.isDark) CardElevated else AdminCardBackground)
+                        .border(1.dp, if (appColors.isDark) appColors.border else AdminBorderDivider, RoundedCornerShape(8.dp))
                         .clickable { showFullScreenshot = true }
                         .padding(8.dp)
                 ) {
@@ -655,7 +905,7 @@ fun AdminDepositRequestCard(
                             text = "PAYMENT SCREENSHOT PROOF (TAP TO ENLARGE)",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
-                            color = ElectricCyan
+                            color = RevoraPrimaryBlue
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -676,8 +926,8 @@ fun AdminDepositRequestCard(
                             modifier = Modifier
                                 .fillMaxWidth(0.96f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, ElectricCyan, RoundedCornerShape(14.dp)),
-                            color = SurfaceDark
+                                .border(1.dp, if (appColors.isDark) appColors.border else AdminBorderDivider, RoundedCornerShape(14.dp)),
+                            color = if (appColors.isDark) SurfaceDark else AdminPureWhite
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -691,11 +941,11 @@ fun AdminDepositRequestCard(
                                     Text(
                                         text = "UTR: ${deposit.utrNumber} • ₹${deposit.amountInrPaise / 100}",
                                         fontWeight = FontWeight.Black,
-                                        color = TextPrimary,
+                                        color = if (appColors.isDark) TextPrimary else AdminPrimaryTextColor,
                                         fontSize = 13.sp
                                     )
                                     IconButton(onClick = { showFullScreenshot = false }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
+                                        Icon(Icons.Default.Close, contentDescription = "Close", tint = if (appColors.isDark) TextSecondary else AdminSecondaryTextColor)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -717,98 +967,48 @@ fun AdminDepositRequestCard(
             // Status Details & Action Buttons
             if (deposit.status == "PENDING") {
                 var isApproving by remember { mutableStateOf(false) }
-                Spacer(modifier = Modifier.height(10.dp))
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val isNarrow = maxWidth < 340.dp
-                    if (isNarrow) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    if (!isApproving) {
-                                        isApproving = true
-                                        onApprove()
-                                    }
-                                },
-                                enabled = !isApproving,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp)
-                                    .testTag("btn_approve_deposit_${deposit.id}"),
-                                colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                if (isApproving) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("APPROVING...", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
-                                } else {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = VoidBlack, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("APPROVE & CREDIT (+${deposit.coinAmount} AC)", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
-                                }
-                            }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onReject,
+                        enabled = !isApproving,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("btn_reject_deposit_${deposit.id}"),
+                        border = BorderStroke(1.dp, StatusError),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusError)
+                    ) {
+                        Text("REJECT", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 12.sp, maxLines = 1)
+                    }
 
-                            OutlinedButton(
-                                onClick = onReject,
-                                enabled = !isApproving,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(40.dp)
-                                    .testTag("btn_reject_deposit_${deposit.id}"),
-                                border = BorderStroke(1.dp, StatusError),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusError)
-                            ) {
-                                Text("REJECT DEPOSIT", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 11.sp)
+                    Button(
+                        onClick = {
+                            if (!isApproving) {
+                                isApproving = true
+                                onApprove()
                             }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onReject,
-                                enabled = !isApproving,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp)
-                                    .testTag("btn_reject_deposit_${deposit.id}"),
-                                border = BorderStroke(1.dp, StatusError),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = StatusError)
-                            ) {
-                                Text("REJECT", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 11.sp, maxLines = 1)
-                            }
-
-                            Button(
-                                onClick = {
-                                    if (!isApproving) {
-                                        isApproving = true
-                                        onApprove()
-                                    }
-                                },
-                                enabled = !isApproving,
-                                modifier = Modifier
-                                    .weight(1.5f)
-                                    .height(42.dp)
-                                    .testTag("btn_approve_deposit_${deposit.id}"),
-                                colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                if (isApproving) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("APPROVING...", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
-                                } else {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = VoidBlack, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text("APPROVE & CREDIT", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp, maxLines = 1)
-                                }
-                            }
+                        },
+                        enabled = !isApproving,
+                        modifier = Modifier
+                            .weight(1.6f)
+                            .height(48.dp)
+                            .testTag("btn_approve_deposit_${deposit.id}"),
+                        colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        if (isApproving) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("APPROVING...", fontWeight = FontWeight.Black, color = Color.White, fontSize = 12.sp)
+                        } else {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("APPROVE & CREDIT", fontWeight = FontWeight.Black, color = Color.White, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
@@ -838,28 +1038,35 @@ fun AdminDepositRequestCard(
 @Composable
 fun AdminWithdrawalRequestCard(
     withdrawal: WalletWithdrawalEntity,
-    onMarkProcessing: () -> Unit,
+    onMarkProcessing: () -> Unit = {},
     onCompletePayout: () -> Unit,
-    onReject: () -> Unit
+    onReject: () -> Unit,
+    isProcessingAction: Boolean = false,
+    onMarkProcessingWithResult: (((Boolean, String) -> Unit) -> Unit)? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
+    val appColors = com.example.ui.theme.LocalAppColors.current
     val dateStr = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(withdrawal.createdAt))
+    var isLocalBusy by remember(withdrawal.id, withdrawal.status, isProcessingAction) { mutableStateOf(false) }
+    var actionFeedbackMessage by remember(withdrawal.id, withdrawal.status) { mutableStateOf<String?>(null) }
+    var actionFeedbackIsError by remember(withdrawal.id, withdrawal.status) { mutableStateOf(false) }
+    val isBusy = isProcessingAction || isLocalBusy
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
+        colors = CardDefaults.cardColors(containerColor = if (appColors.isDark) appColors.cardElevated else AdminCardBackground),
         border = BorderStroke(
             1.dp,
             when (withdrawal.status) {
                 "COMPLETED" -> StatusSuccess.copy(alpha = 0.5f)
-                "PROCESSING" -> ElectricCyan.copy(alpha = 0.5f)
+                "PROCESSING" -> RevoraPrimaryBlue.copy(alpha = 0.5f)
                 "REJECTED" -> StatusError.copy(alpha = 0.5f)
-                else -> StatusWarning.copy(alpha = 0.5f)
+                else -> if (appColors.isDark) appColors.border else AdminBorderDivider
             }
         ),
-        shape = RoundedCornerShape(10.dp)
+        shape = RoundedCornerShape(12.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             // Header Row: Request ID & Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -867,46 +1074,69 @@ fun AdminWithdrawalRequestCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.AccountBalanceWallet,
-                        contentDescription = null,
-                        tint = when (withdrawal.status) {
-                            "COMPLETED" -> StatusSuccess
-                            "PROCESSING" -> ElectricCyan
-                            "REJECTED" -> StatusError
-                            else -> StatusWarning
-                        },
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = withdrawal.id,
-                        fontWeight = FontWeight.Black,
-                        color = TextPrimary,
-                        fontSize = 12.sp
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when (withdrawal.status) {
+                                    "COMPLETED" -> StatusSuccess.copy(alpha = 0.15f)
+                                    "PROCESSING" -> RevoraPrimaryBlue.copy(alpha = 0.15f)
+                                    "REJECTED" -> StatusError.copy(alpha = 0.15f)
+                                    else -> StatusWarning.copy(alpha = 0.15f)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = null,
+                            tint = when (withdrawal.status) {
+                                "COMPLETED" -> StatusSuccess
+                                "PROCESSING" -> RevoraPrimaryBlue
+                                "REJECTED" -> StatusError
+                                else -> StatusWarning
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "WITHDRAWAL #${withdrawal.id.takeLast(8).uppercase()}",
+                            fontWeight = FontWeight.Black,
+                            color = if (appColors.isDark) appColors.textPrimary else AdminPrimaryTextColor,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = dateStr,
+                            color = if (appColors.isDark) appColors.textTertiary else AdminSecondaryTextColor,
+                            fontSize = 10.sp
+                        )
+                    }
                 }
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(
                             when (withdrawal.status) {
-                                "COMPLETED" -> StatusSuccess.copy(alpha = 0.2f)
-                                "PROCESSING" -> ElectricCyan.copy(alpha = 0.2f)
-                                "REJECTED" -> StatusError.copy(alpha = 0.2f)
-                                else -> StatusWarning.copy(alpha = 0.2f)
+                                "COMPLETED" -> StatusSuccess.copy(alpha = 0.15f)
+                                "PROCESSING" -> RevoraPrimaryBlue.copy(alpha = 0.15f)
+                                "REJECTED" -> StatusError.copy(alpha = 0.15f)
+                                else -> StatusWarning.copy(alpha = 0.15f)
                             }
                         )
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = withdrawal.status,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Black,
                         color = when (withdrawal.status) {
                             "COMPLETED" -> StatusSuccess
-                            "PROCESSING" -> ElectricCyan
+                            "PROCESSING" -> RevoraPrimaryBlue
                             "REJECTED" -> StatusError
                             else -> StatusWarning
                         }
@@ -914,7 +1144,7 @@ fun AdminWithdrawalRequestCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Player info & Amount
             Row(
@@ -922,156 +1152,248 @@ fun AdminWithdrawalRequestCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${withdrawal.userIgn.ifBlank { "Player" }} • ${withdrawal.userId}",
+                        text = withdrawal.userIgn.ifBlank { "Player" },
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        fontSize = 12.sp
+                        color = if (appColors.isDark) appColors.textPrimary else AdminPrimaryTextColor,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Submitted: $dateStr",
-                        color = TextTertiary,
-                        fontSize = 10.sp
+                        text = "User ID: ${withdrawal.userId}",
+                        color = if (appColors.isDark) appColors.textSecondary else AdminSecondaryTextColor,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${withdrawal.coinAmount} AC",
+                        text = "₹${withdrawal.amountInr.toInt()}",
                         fontWeight = FontWeight.Black,
-                        color = FlameYellow,
-                        fontSize = 13.sp
+                        color = if (appColors.isDark) appColors.textPrimary else AdminPrimaryTextColor,
+                        fontSize = 18.sp
                     )
                     Text(
-                        text = "Payout: ₹${withdrawal.amountInr.toInt()}",
+                        text = "${withdrawal.coinAmount} AC",
                         fontWeight = FontWeight.Bold,
-                        color = NeonGreen,
+                        color = RevoraPrimaryBlue,
                         fontSize = 12.sp
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Receiving UPI Card
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(CardElevated)
-                    .padding(8.dp),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (appColors.isDark) appColors.surface else AdminPureWhite)
+                    .border(1.dp, if (appColors.isDark) appColors.border else AdminBorderDivider, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Receiving UPI ID", color = TextSecondary, fontSize = 10.sp)
+                    Text(text = "Receiving UPI ID", color = if (appColors.isDark) appColors.textSecondary else AdminSecondaryTextColor, fontSize = 10.sp)
                     Text(
                         text = withdrawal.receivingUpiId,
                         fontWeight = FontWeight.Bold,
-                        color = FlameYellow,
-                        fontSize = 12.sp
+                        color = if (appColors.isDark) Color.White else AdminPrimaryTextColor,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 OutlinedButton(
                     onClick = { clipboardManager.setText(AnnotatedString(withdrawal.receivingUpiId)) },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    shape = RoundedCornerShape(4.dp),
-                    border = BorderStroke(1.dp, FlameYellow.copy(alpha = 0.5f))
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, RevoraPrimaryBlue.copy(alpha = 0.5f))
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = FlameYellow, modifier = Modifier.size(10.dp))
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text("COPY UPI", fontSize = 9.sp, color = FlameYellow)
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, tint = RevoraPrimaryBlue, modifier = Modifier.size(11.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("COPY UPI", fontSize = 9.sp, color = RevoraPrimaryBlue, fontWeight = FontWeight.Bold)
                 }
             }
 
             // Action Buttons
             when (withdrawal.status) {
                 "PENDING" -> {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = onReject,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .testTag("btn_reject_withdrawal_${withdrawal.id}"),
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusError.copy(alpha = 0.2f)),
-                            border = BorderStroke(1.dp, StatusError),
-                            contentPadding = PaddingValues(0.dp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("REJECT & REFUND", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 10.sp)
+                            Button(
+                                onClick = {
+                                    if (!isBusy) {
+                                        onReject()
+                                    }
+                                },
+                                enabled = !isBusy,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("btn_reject_withdrawal_${withdrawal.id}"),
+                                colors = ButtonDefaults.buttonColors(containerColor = StatusError.copy(alpha = 0.15f)),
+                                border = BorderStroke(1.dp, StatusError),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("REJECT", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 11.sp)
+                            }
+
+                            Button(
+                                onClick = {
+                                    if (!isBusy) {
+                                        isLocalBusy = true
+                                        actionFeedbackMessage = null
+                                        if (onMarkProcessingWithResult != null) {
+                                            onMarkProcessingWithResult { success, msg ->
+                                                isLocalBusy = false
+                                                actionFeedbackMessage = msg
+                                                actionFeedbackIsError = !success
+                                            }
+                                        } else {
+                                            onMarkProcessing()
+                                        }
+                                    }
+                                },
+                                enabled = !isBusy,
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .height(48.dp)
+                                    .testTag("btn_process_withdrawal_${withdrawal.id}"),
+                                colors = ButtonDefaults.buttonColors(containerColor = RevoraPrimaryBlue),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                if (isBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        "UPDATING...",
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        fontSize = 11.sp
+                                    )
+                                } else {
+                                    Icon(Icons.Default.HourglassTop, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        "MARK PROCESSING",
+                                        fontWeight = FontWeight.Black,
+                                        color = Color.White,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
                         }
 
                         Button(
-                            onClick = onMarkProcessing,
+                            onClick = {
+                                if (!isBusy) {
+                                    onCompletePayout()
+                                }
+                            },
+                            enabled = !isBusy,
                             modifier = Modifier
-                                .weight(1.2f)
-                                .height(36.dp)
-                                .testTag("btn_process_withdrawal_${withdrawal.id}"),
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan),
-                            contentPadding = PaddingValues(0.dp)
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_complete_payout_${withdrawal.id}"),
+                            colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            Icon(Icons.Default.HourglassTop, contentDescription = null, tint = VoidBlack, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("MARK PROCESSING", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 10.sp)
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("CONFIRM PAYOUT SENT (ENTER UTR)", fontWeight = FontWeight.Black, color = Color.White, fontSize = 11.sp)
                         }
                     }
                 }
                 "PROCESSING" -> {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = onReject,
+                            onClick = {
+                                if (!isBusy) {
+                                    onReject()
+                                }
+                            },
+                            enabled = !isBusy,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = StatusError.copy(alpha = 0.2f)),
+                                .height(48.dp)
+                                .testTag("btn_reject_withdrawal_${withdrawal.id}"),
+                            colors = ButtonDefaults.buttonColors(containerColor = StatusError.copy(alpha = 0.15f)),
                             border = BorderStroke(1.dp, StatusError),
-                            contentPadding = PaddingValues(0.dp)
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("REJECT & REFUND", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 10.sp)
+                            Text("REJECT", fontWeight = FontWeight.Bold, color = StatusError, fontSize = 11.sp)
                         }
 
                         Button(
-                            onClick = onCompletePayout,
+                            onClick = {
+                                if (!isBusy) {
+                                    onCompletePayout()
+                                }
+                            },
+                            enabled = !isBusy,
                             modifier = Modifier
                                 .weight(1.5f)
-                                .height(36.dp)
+                                .height(48.dp)
                                 .testTag("btn_complete_payout_${withdrawal.id}"),
                             colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess),
-                            contentPadding = PaddingValues(0.dp)
+                            shape = RoundedCornerShape(8.dp)
                         ) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = VoidBlack, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("CONFIRM PAYOUT SENT", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 10.sp)
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("COMPLETE PAYOUT", fontWeight = FontWeight.Black, color = Color.White, fontSize = 11.sp)
                         }
                     }
                 }
                 "COMPLETED" -> {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Payout UTR: ${withdrawal.payoutReference ?: "Verified manual transfer"} • Completed",
+                        text = "Completed: ${withdrawal.payoutReference?.takeIf { it.isNotBlank() }?.let { "UTR $it" } ?: "Payout Dispatched"}",
                         color = StatusSuccess,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 "REJECTED" -> {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Rejected: ${withdrawal.rejectionReason ?: "Request rejected"} • Reserved coins released back to user.",
+                        text = "Rejected & Refunded: ${withdrawal.rejectionReason ?: "Request rejected"} • Reserved coins released back to user.",
                         color = StatusError,
-                        fontSize = 10.sp
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
+
+            actionFeedbackMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = msg,
+                    color = if (actionFeedbackIsError) StatusError else StatusSuccess,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("txt_withdrawal_feedback_${withdrawal.id}")
+                )
             }
         }
     }
@@ -1141,15 +1463,20 @@ fun RejectDepositDialog(
                         Text("CANCEL", color = TextSecondary)
                     }
 
-                    Button(
-                        onClick = { onConfirm(reason.trim()) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("btn_confirm_reject_deposit"),
-                        colors = ButtonDefaults.buttonColors(containerColor = StatusError)
-                    ) {
-                        Text("REJECT DEPOSIT", fontWeight = FontWeight.Bold, color = VoidBlack)
-                    }
+                Button(
+                    onClick = {
+                        if (reason.trim().isNotBlank()) {
+                            onConfirm(reason.trim())
+                        }
+                    },
+                    enabled = reason.trim().isNotBlank(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("btn_confirm_reject_deposit"),
+                    colors = ButtonDefaults.buttonColors(containerColor = StatusError)
+                ) {
+                    Text("REJECT DEPOSIT", fontWeight = FontWeight.Bold, color = VoidBlack)
+                }
                 }
             }
         }
@@ -1163,12 +1490,14 @@ fun RejectDepositDialog(
 fun CompletePayoutDialog(
     withdrawal: WalletWithdrawalEntity,
     onDismiss: () -> Unit,
-    onConfirm: (payoutUtr: String) -> Unit
+    onConfirm: (payoutUtr: String) -> Unit = {},
+    onConfirmWithResult: ((payoutUtr: String, onDone: (Boolean, String) -> Unit) -> Unit)? = null
 ) {
     var payoutUtr by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = { if (!isSubmitting) onDismiss() }) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -1198,7 +1527,8 @@ fun CompletePayoutDialog(
                         payoutUtr = it
                         errorMessage = ""
                     },
-                    label = { Text("Payout Bank UTR / Reference No.") },
+                    label = { Text("Payout Bank UTR / Reference No. *") },
+                    enabled = !isSubmitting,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_payout_utr"),
@@ -1213,7 +1543,13 @@ fun CompletePayoutDialog(
 
                 if (errorMessage.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(text = errorMessage, color = CrimsonRed, fontSize = 11.sp)
+                    Text(
+                        text = errorMessage,
+                        color = CrimsonRed,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("txt_complete_payout_error")
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -1224,6 +1560,7 @@ fun CompletePayoutDialog(
                 ) {
                     Button(
                         onClick = onDismiss,
+                        enabled = !isSubmitting,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = CardElevated)
                     ) {
@@ -1232,18 +1569,39 @@ fun CompletePayoutDialog(
 
                     Button(
                         onClick = {
-                            if (payoutUtr.trim().isBlank()) {
-                                errorMessage = "Please enter the payout UTR reference number."
+                            val cleanUtr = payoutUtr.trim()
+                            if (cleanUtr.length < 4) {
+                                errorMessage = "Please enter a valid payout UTR / bank reference number (at least 4 characters)."
                                 return@Button
                             }
-                            onConfirm(payoutUtr.trim())
+                            if (!isSubmitting) {
+                                isSubmitting = true
+                                errorMessage = ""
+                                if (onConfirmWithResult != null) {
+                                    onConfirmWithResult(cleanUtr) { success, msg ->
+                                        isSubmitting = false
+                                        if (!success) {
+                                            errorMessage = msg.ifBlank { "Failed to complete withdrawal on server." }
+                                        }
+                                    }
+                                } else {
+                                    onConfirm(cleanUtr)
+                                }
+                            }
                         },
+                        enabled = !isSubmitting && payoutUtr.trim().isNotBlank(),
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.2f)
                             .testTag("btn_confirm_complete_payout"),
                         colors = ButtonDefaults.buttonColors(containerColor = StatusSuccess)
                     ) {
-                        Text("COMPLETE PAYOUT", fontWeight = FontWeight.Bold, color = VoidBlack)
+                        if (isSubmitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("COMPLETING...", fontWeight = FontWeight.Bold, color = VoidBlack, fontSize = 11.sp)
+                        } else {
+                            Text("COMPLETE PAYOUT", fontWeight = FontWeight.Bold, color = VoidBlack, fontSize = 11.sp)
+                        }
                     }
                 }
             }
@@ -1258,11 +1616,14 @@ fun CompletePayoutDialog(
 fun RejectWithdrawalDialog(
     withdrawal: WalletWithdrawalEntity,
     onDismiss: () -> Unit,
-    onConfirm: (reason: String) -> Unit
+    onConfirm: (reason: String) -> Unit = {},
+    onConfirmWithResult: ((reason: String, onDone: (Boolean, String) -> Unit) -> Unit)? = null
 ) {
     var reason by remember { mutableStateOf("Invalid UPI address / KYC verification needed") }
+    var errorMessage by remember { mutableStateOf("") }
+    var isSubmitting by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = { if (!isSubmitting) onDismiss() }) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -1288,8 +1649,12 @@ fun RejectWithdrawalDialog(
 
                 OutlinedTextField(
                     value = reason,
-                    onValueChange = { reason = it },
-                    label = { Text("Rejection Reason") },
+                    onValueChange = {
+                        reason = it
+                        errorMessage = ""
+                    },
+                    label = { Text("Rejection Reason *") },
+                    enabled = !isSubmitting,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_withdrawal_reject_reason"),
@@ -1301,6 +1666,17 @@ fun RejectWithdrawalDialog(
                     )
                 )
 
+                if (errorMessage.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = errorMessage,
+                        color = CrimsonRed,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("txt_reject_withdrawal_error")
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
@@ -1309,6 +1685,7 @@ fun RejectWithdrawalDialog(
                 ) {
                     Button(
                         onClick = onDismiss,
+                        enabled = !isSubmitting,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = CardElevated)
                     ) {
@@ -1316,13 +1693,40 @@ fun RejectWithdrawalDialog(
                     }
 
                     Button(
-                        onClick = { onConfirm(reason.trim()) },
+                        onClick = {
+                            val cleanReason = reason.trim()
+                            if (cleanReason.isBlank()) {
+                                errorMessage = "Please enter a rejection reason before rejecting this withdrawal."
+                                return@Button
+                            }
+                            if (!isSubmitting) {
+                                isSubmitting = true
+                                errorMessage = ""
+                                if (onConfirmWithResult != null) {
+                                    onConfirmWithResult(cleanReason) { success, msg ->
+                                        isSubmitting = false
+                                        if (!success) {
+                                            errorMessage = msg.ifBlank { "Failed to reject withdrawal on server." }
+                                        }
+                                    }
+                                } else {
+                                    onConfirm(cleanReason)
+                                }
+                            }
+                        },
+                        enabled = !isSubmitting && reason.trim().isNotBlank(),
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.2f)
                             .testTag("btn_confirm_reject_withdrawal"),
                         colors = ButtonDefaults.buttonColors(containerColor = StatusError)
                     ) {
-                        Text("REFUND & REJECT", fontWeight = FontWeight.Bold, color = VoidBlack)
+                        if (isSubmitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("REJECTING...", fontWeight = FontWeight.Bold, color = VoidBlack, fontSize = 11.sp)
+                        } else {
+                            Text("REFUND & REJECT", fontWeight = FontWeight.Bold, color = VoidBlack, fontSize = 11.sp)
+                        }
                     }
                 }
             }
@@ -1386,7 +1790,9 @@ fun AdminHomeBannersCard(
         if (uri != null) {
             isUploadingImage = true
             onUploadBannerImage(context, uri) { uploadedUrl ->
-                imageUrl = uploadedUrl
+                if (uploadedUrl.isNotBlank()) {
+                    imageUrl = uploadedUrl
+                }
                 isUploadingImage = false
             }
         }
@@ -1789,6 +2195,8 @@ fun AdminHomeBannersCard(
 
                             Button(
                                 onClick = {
+                                    val cleanImg = com.example.data.remote.SupabaseConfig.normalizeStoragePublicUrl(imageUrl.trim())
+                                    val storagePath = com.example.data.remote.SupabaseConfig.extractStoragePathFromPublicUrl(cleanImg)
                                     val encodedTarget = com.example.data.local.HomeBannerEntity.encodeDestination(
                                         destinationType,
                                         destinationValue
@@ -1801,7 +2209,10 @@ fun AdminHomeBannersCard(
                                         onUpdateBanner(
                                             com.example.data.local.HomeBannerEntity(
                                                 id = existingId,
-                                                imageUrl = imageUrl.trim(),
+                                                imageUrl = cleanImg,
+                                                storagePath = storagePath,
+                                                explicitDestinationType = destinationType,
+                                                explicitDestinationValue = destinationValue.trim(),
                                                 title = title.trim().ifBlank { "Revora Official Promotion" },
                                                 subtitle = subtitle.trim(),
                                                 prizePoolAc = prizeAc,
@@ -1813,7 +2224,7 @@ fun AdminHomeBannersCard(
                                         )
                                     } else {
                                         onCreateBanner(
-                                            imageUrl.trim(),
+                                            cleanImg,
                                             title.trim().ifBlank { "Revora Official Promotion" },
                                             subtitle.trim(),
                                             prizeAc,
@@ -1826,7 +2237,10 @@ fun AdminHomeBannersCard(
                                     resetForm()
                                     isAddingOrEditing = false
                                 },
-                                enabled = title.isNotBlank() || imageUrl.isNotBlank(),
+                                enabled = !isUploadingImage &&
+                                    com.example.data.remote.SupabaseConfig.isValidRemoteHttpUrl(
+                                        com.example.data.remote.SupabaseConfig.normalizeStoragePublicUrl(imageUrl.trim())
+                                    ),
                                 modifier = Modifier
                                     .weight(1.4f)
                                     .height(42.dp)
@@ -1989,9 +2403,11 @@ fun AdminHomeBannersCard(
 fun CancelTournamentDialog(
     tournament: TournamentEntity,
     onDismiss: () -> Unit,
-    onConfirm: (reason: String) -> Unit
+    onConfirm: (reason: String) -> Unit = {},
+    onConfirmWithResult: ((reason: String, onDone: (Boolean, String) -> Unit) -> Unit)? = null
 ) {
     var reason by remember { mutableStateOf("Match rescheduled / technical issues") }
+    var errorMessage by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
     val entryFeeAc = (tournament.entryFee * 10).toInt()
 
@@ -2081,8 +2497,11 @@ fun CancelTournamentDialog(
 
                 OutlinedTextField(
                     value = reason,
-                    onValueChange = { reason = it },
-                    label = { Text("Cancellation Reason (Shown to Players)") },
+                    onValueChange = {
+                        reason = it
+                        errorMessage = ""
+                    },
+                    label = { Text("Cancellation Reason (Shown to Players) *") },
                     enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth().testTag("input_cancel_tournament_reason"),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -2093,6 +2512,16 @@ fun CancelTournamentDialog(
                     ),
                     maxLines = 3
                 )
+
+                if (errorMessage.isNotBlank()) {
+                    Text(
+                        text = errorMessage,
+                        color = CrimsonRed,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("txt_cancel_tournament_error")
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2110,10 +2539,27 @@ fun CancelTournamentDialog(
 
                     Button(
                         onClick = {
-                            isSubmitting = true
-                            onConfirm(reason)
+                            val cleanReason = reason.trim()
+                            if (cleanReason.isBlank()) {
+                                errorMessage = "Please provide a reason for cancelling this tournament."
+                                return@Button
+                            }
+                            if (!isSubmitting) {
+                                isSubmitting = true
+                                errorMessage = ""
+                                if (onConfirmWithResult != null) {
+                                    onConfirmWithResult(cleanReason) { success, msg ->
+                                        isSubmitting = false
+                                        if (!success) {
+                                            errorMessage = msg.ifBlank { "Tournament cancellation failed on server." }
+                                        }
+                                    }
+                                } else {
+                                    onConfirm(cleanReason)
+                                }
+                            }
                         },
-                        enabled = !isSubmitting,
+                        enabled = !isSubmitting && reason.trim().isNotBlank(),
                         modifier = Modifier.weight(1.3f).height(44.dp).testTag("btn_confirm_cancel_tournament"),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = StatusError)

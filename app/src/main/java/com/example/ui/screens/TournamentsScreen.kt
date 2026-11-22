@@ -35,17 +35,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.TournamentCard
-import com.example.ui.theme.FireOrange
 import com.example.ui.theme.LocalAppColors
-import com.example.ui.theme.VoidBlack
 import com.example.ui.viewmodel.ArenaXViewModel
 
 @Composable
@@ -54,12 +57,24 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
     val currentUser by viewModel.currentUser.collectAsState()
     val filteredTournaments by viewModel.filteredTournaments.collectAsState()
     val userRegistrations by viewModel.userRegistrations.collectAsState()
-    val joinedTournamentIds = userRegistrations.map { it.tournamentId }.toSet()
+    val joinedTournamentIds = remember(userRegistrations) {
+        userRegistrations.filter { it.status != "CANCELLED" }.map { it.tournamentId }.toSet()
+    }
 
     val searchQuery by viewModel.searchQuery.collectAsState()
     val modeFilter by viewModel.modeFilter.collectAsState()
     val feeFilter by viewModel.feeFilter.collectAsState()
     val statusFilter by viewModel.statusFilter.collectAsState()
+
+    var myMatchesOnly by rememberSaveable { mutableStateOf(false) }
+
+    val displayedTournaments = remember(filteredTournaments, myMatchesOnly, joinedTournamentIds) {
+        if (myMatchesOnly) {
+            filteredTournaments.filter { it.id in joinedTournamentIds && !it.status.equals("CANCELLED", ignoreCase = true) }
+        } else {
+            filteredTournaments
+        }
+    }
 
     val isOrganizerOrAdmin = currentUser?.role == "ORGANIZER" || currentUser?.role == "ADMIN"
 
@@ -68,8 +83,8 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
             if (isOrganizerOrAdmin) {
                 FloatingActionButton(
                     onClick = { viewModel.showCreateTournamentDialog.value = true },
-                    containerColor = FireOrange,
-                    contentColor = VoidBlack,
+                    containerColor = appColors.primaryAction,
+                    contentColor = Color.White,
                     modifier = Modifier.testTag("fab_host_tournament")
                 ) {
                     Row(
@@ -85,7 +100,6 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
         },
         containerColor = appColors.background
     ) { innerPadding ->
-        // Search bar and filters are items inside the LazyColumn so they scroll away naturally with the list
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -101,8 +115,8 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { viewModel.searchQuery.value = it },
-                        placeholder = { Text("Search Free Fire tournaments, map...", color = appColors.textTertiary) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = FireOrange) },
+                        placeholder = { Text("Search competitive matches, map, mode...", color = appColors.textTertiary, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = appColors.primaryAction) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { viewModel.searchQuery.value = "" }) {
@@ -115,9 +129,9 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                             .testTag("input_tournament_search"),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = appColors.card,
-                            unfocusedContainerColor = appColors.card,
-                            focusedBorderColor = FireOrange,
+                            focusedContainerColor = appColors.surface,
+                            unfocusedContainerColor = appColors.surface,
+                            focusedBorderColor = appColors.primaryAction,
                             unfocusedBorderColor = appColors.border,
                             focusedTextColor = appColors.textPrimary,
                             unfocusedTextColor = appColors.textPrimary
@@ -127,7 +141,39 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Mode Filters row: ALL, SQUAD, DUO, SOLO
+                    // Primary Matches Categories (Section 8: All, Upcoming, Live, My Matches, Completed)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val categories = listOf(
+                            Triple("ALL", "All Matches", false),
+                            Triple("OPEN", "Upcoming", false),
+                            Triple("ONGOING", "Live", false),
+                            Triple("ALL", "My Matches (${joinedTournamentIds.size})", true),
+                            Triple("COMPLETED", "Completed", false)
+                        )
+                        items(categories) { (statusVal, label, isMyMatchesTab) ->
+                            val selected = if (isMyMatchesTab) {
+                                myMatchesOnly
+                            } else {
+                                !myMatchesOnly && statusFilter == statusVal
+                            }
+                            FilterChip(
+                                label = label,
+                                isSelected = selected,
+                                testTag = if (isMyMatchesTab) "filter_chip_MY_MATCHES" else "filter_chip_$statusVal",
+                                onClick = {
+                                    myMatchesOnly = isMyMatchesTab
+                                    viewModel.statusFilter.value = statusVal
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Mode & Entry Fee Filters row
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -148,16 +194,9 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                                 onClick = { viewModel.modeFilter.value = mode }
                             )
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Fee & Status filters row
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
                         item {
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "ENTRY:",
                                 style = MaterialTheme.typography.labelSmall.copy(
@@ -173,29 +212,11 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                                 onClick = { viewModel.feeFilter.value = fee }
                             )
                         }
-
-                        item {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "STATUS:",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = appColors.textTertiary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                        items(listOf("ALL", "OPEN", "ONGOING", "COMPLETED")) { status ->
-                            FilterChip(
-                                label = status,
-                                isSelected = statusFilter == status,
-                                onClick = { viewModel.statusFilter.value = status }
-                            )
-                        }
                     }
                 }
             }
 
-            if (filteredTournaments.isEmpty()) {
+            if (displayedTournaments.isEmpty()) {
                 item(key = "empty_tournaments_state") {
                     Box(
                         modifier = Modifier
@@ -212,14 +233,15 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "No Tournaments Found",
+                                text = if (myMatchesOnly) "No Joined Matches Yet" else "No Matches Found",
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = appColors.textPrimary
                                 )
                             )
                             Text(
-                                text = "Try adjusting your filters or search keywords.",
+                                text = if (myMatchesOnly) "Join an upcoming tournament to track your slot and room credentials here."
+                                else "Try adjusting your filters or search keywords.",
                                 style = MaterialTheme.typography.bodySmall.copy(color = appColors.textSecondary)
                             )
                         }
@@ -227,7 +249,7 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                 }
             } else {
                 items(
-                    items = filteredTournaments,
+                    items = displayedTournaments,
                     key = { it.id }
                 ) { tournament ->
                     TournamentCard(
@@ -246,25 +268,26 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
 private fun FilterChip(
     label: String,
     isSelected: Boolean,
+    testTag: String = "filter_chip_$label",
     onClick: () -> Unit
 ) {
     val appColors = LocalAppColors.current
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (isSelected) FireOrange else appColors.cardElevated)
-            .border(1.dp, if (isSelected) FireOrange else appColors.border, RoundedCornerShape(8.dp))
+            .background(if (isSelected) appColors.primaryAction else appColors.surface)
+            .border(1.dp, if (isSelected) appColors.primaryAction else appColors.border, RoundedCornerShape(8.dp))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .testTag("filter_chip_$label")
+            .testTag(testTag)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) VoidBlack else appColors.textSecondary,
-                fontSize = 11.sp
-            )
+                fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
+                color = if (isSelected) Color.White else appColors.textSecondary
+            ),
+            maxLines = 1
         )
     }
 }

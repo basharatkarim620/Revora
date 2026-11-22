@@ -1,0 +1,1375 @@
+# REVORA VERSION 2.1 — COMPLETE MASTER IMPLEMENTATION PROMPT
+
+## ROLE AND OBJECTIVE
+
+Act as a senior Android application architect, expert UI/UX designer, Kotlin developer, Supabase backend architect, database security specialist, and quality assurance engineer.
+
+You are working on the existing production Android application **REVORA**.
+
+Your task is to upgrade the existing application to **Version 2.1** with a premium, professional esports-platform experience while preserving all existing working functionality.
+
+This is an upgrade of an existing production application, NOT a new application and NOT a complete rewrite.
+
+The final result must feel like a professionally designed esports management and tournament platform, with clean navigation, consistent visual design, excellent readability, reliable backend integration, and secure role-based functionality.
+
+---
+
+# PHASE 1 — MANDATORY PROJECT AUDIT BEFORE IMPLEMENTATION
+
+Before modifying anything:
+
+1. Inspect the complete existing Android project.
+2. Identify the current architecture, activities, fragments, Compose/XML layouts, ViewModels, repositories, navigation, database entities, Room migrations, Supabase integration, authentication, and existing feature implementations.
+3. Inspect the existing Admin and Organizer Control Center and all management screens.
+4. Inspect existing tournament creation, editing, registration, payments, refunds, credentials, scoring, and cancellation workflows.
+5. Inspect existing championship-related functionality, if present.
+6. Inspect current Chat, Wallet, Profile, banners, notifications, and player/team functionality.
+7. Inspect Supabase tables, columns, relationships, RPCs, Edge Functions, Storage buckets, RLS policies, and existing production data dependencies.
+8. Identify which functionality already works and which functionality is incomplete or broken.
+9. Identify duplicate screens, confusing navigation, inconsistent UI components, and existing technical risks.
+
+Create an internal implementation plan based on the actual codebase.
+
+**Do not assume that a feature or table exists just because it is described in this prompt. Verify it first.**
+
+Do not immediately start rewriting files or database structures.
+
+---
+
+# PHASE 2 — NON-NEGOTIABLE PRESERVATION RULES
+
+The existing Version 1.3 tournament functionality is valuable and must remain intact.
+
+Preserve:
+
+- Existing authentication and registration.
+- User profiles and game UID functionality.
+- Tournament creation and editing.
+- Existing tournament hosting configuration.
+- Banner and thumbnail uploads.
+- Tournament registration and entry fees.
+- Existing wallet and payment functionality.
+- Existing prize configuration.
+- Existing tournament scoring and rewards.
+- Room ID and password publication.
+- Cancellation and refund functionality.
+- Existing Firebase push notifications.
+- Existing Supabase integrations.
+- Existing working administrative permissions.
+- Existing production users and records.
+
+Rules:
+
+1. Do not delete working functionality.
+2. Do not replace working tournament logic with newly invented logic.
+3. Do not create duplicate tournament workflows.
+4. Do not introduce demo users, fake accounts, sample tournaments, or test data into production.
+5. Do not delete production database records.
+6. Do not drop existing tables, columns, RPCs, or Storage buckets.
+7. Do not weaken RLS policies to make features work.
+8. Do not expose private user information.
+9. Do not introduce destructive Room migrations.
+10. Do not use destructive migration fallbacks.
+11. Do not remove Firebase notification functionality.
+12. Do not change package identifiers, redirect schemes, or existing application identity unnecessarily.
+
+Use additive, backward-compatible changes wherever possible.
+
+If a database change is genuinely required, audit dependencies first, create a safe migration, and preserve existing data.
+
+If an existing feature already supports the required functionality, reuse it instead of creating another implementation.
+
+---
+
+# PHASE 3 — GLOBAL DESIGN SYSTEM
+
+## Design direction
+
+Revora should look like a premium, modern esports platform designed by an expert mobile UI/UX design team.
+
+The interface must be:
+
+- Professional.
+- Minimal.
+- Modern.
+- Compact but comfortable.
+- Consistent.
+- Easy to understand.
+- Easy to navigate.
+- Visually balanced.
+- Responsive on different Android screen sizes.
+
+Avoid:
+- Messy layouts.
+- Excessively large cards.
+- Unnecessary vertical spacing.
+- Random colors.
+- Oversized headings.
+- Too many decorative gradients.
+- Excessive glow effects.
+- Inconsistent icons.
+- Unnecessary horizontal scrolling.
+- Overcrowded dashboards.
+
+## Brand identity
+
+**IMPORTANT: KEEP THE EXISTING REVORA APP LOGO EXACTLY AS IT IS.**
+
+Do not redesign, replace, modify, or generate a new app logo.
+
+The improvement requested concerns the individual feature icons throughout the application, not the Revora logo.
+
+Preserve the existing Revora branding and application identity.
+
+## Color system
+
+Use a consistent neutral-blue design system.
+
+Light theme:
+- Background: #FFFFFF
+- Card background: #FAFAFA
+- Primary text: #262626
+- Secondary text: #595959
+- Placeholder text: #737373
+- Dividers: #DBDBDB
+- Primary blue: #0095F6
+- Button text: #FFFFFF
+
+Dark theme:
+- Background: #121212
+- Card background: #1E1E1E
+- Primary text: #FFFFFF
+- Secondary text: #D0D0D0
+- Placeholder text: #A3A3A3
+- Dividers: #383838
+- Primary blue: #168FF0
+- Button text: #FFFFFF
+
+Validate these colors against actual component backgrounds and maintain accessible contrast.
+
+Support:
+- Light mode.
+- Dark mode.
+- System default mode.
+
+All screens must respond correctly to theme changes.
+
+## Professional icon system
+
+Create a unified professional vector icon system for the entire application.
+
+Use consistent:
+- Icon geometry.
+- Stroke thickness.
+- Proportions.
+- Icon sizes.
+- Alignment.
+- Corner treatment.
+- Blue/cyan accent palette.
+
+Examples:
+
+- Create Tournament: professional trophy icon.
+- Manage Results: leaderboard/chart icon.
+- Broadcast: announcement icon.
+- Settings: precision gear icon.
+- Tournament Management: trophy or tournament bracket.
+- Championship Management: medal.
+- Wallet & Payments: wallet.
+- Players & Teams: player group.
+- Support: headset or chat.
+- Banners: image/landscape.
+- Deposits: incoming payment icon.
+- Withdrawals: outgoing payment icon.
+
+Use clean vector-style icons, not random emoji, mismatched clip-art, or excessively decorative 3D icons.
+
+The same icon design language must be used across Home, Matches, Chat, Wallet, Profile, Admin, Organizer, dialogs, and settings.
+
+**Never modify the existing Revora application logo.**
+
+## Typography and spacing
+
+- Use a consistent typography hierarchy.
+- Maintain readable text sizes.
+- Use appropriate font weights.
+- Avoid faint grey text.
+- Ensure buttons have comfortable touch targets.
+- Maintain consistent spacing and alignment.
+- Support small Android displays and font scaling.
+
+---
+
+# PHASE 4 — MAIN APPLICATION NAVIGATION
+
+Keep the existing bottom navigation structure:
+
+1. Home
+2. Matches
+3. Chat
+4. Wallet
+5. Profile
+
+Keep the bottom navigation consistent across the application.
+
+Do not unnecessarily rename or remove existing navigation destinations.
+
+The interface must remain compact and easy to use.
+
+---
+
+# PHASE 5 — HOME SCREEN REDESIGN
+
+Home screen purpose: help players discover tournaments, championships, squads, and match opportunities.
+
+Use a balanced layout with a prominent championship banner.
+
+Required section order:
+
+1. Banner.
+2. Tournament Hub.
+3. Find Your Squad.
+4. Esports Championships.
+5. Match Modes.
+
+## Banner
+
+Create a clean image-only 16:9 banner carousel.
+
+Requirements:
+- No automatically generated text overlays.
+- No unnecessary gradients.
+- No overlay buttons.
+- Use dots below the banner.
+- Auto-scroll approximately every five seconds.
+- Pause scrolling during user interaction.
+- Respect active status, display order, and configured display dates.
+- Admin/organizer-managed banners.
+- Use existing compatible Supabase Storage functionality.
+- Validate destination types and HTTPS external URLs.
+
+Supported destinations may include tournament details, Wallet, and approved internal screens.
+
+## Tournament Hub
+
+Create three compact, clearly clickable options:
+
+- Upcoming Matches.
+- My Matches.
+- Completed.
+
+Each label must remain on one line.
+
+Do not shrink fonts excessively to force one-line labels. Adjust layout width, padding, and spacing first.
+
+Upcoming Matches:
+- Display scheduled tournaments that have not started.
+
+My Matches:
+- Display only tournaments the logged-in user has registered for.
+- Show registration status and available room credentials.
+
+Completed:
+- Show successfully completed tournaments with published results.
+- Do not show cancelled tournaments here.
+
+Each option opens its own dedicated page.
+
+## Find Your Squad
+
+Create two compact cards:
+
+- Find a Team.
+- Recruit Players.
+
+Each opens its own dedicated full-screen page.
+
+### Find a Team
+
+Allow players to discover teams looking for members.
+
+Show relevant information:
+- Team name.
+- Team leader.
+- Game mode.
+- Required player positions.
+- Team requirements.
+- Available slots.
+- Recruitment status.
+
+### Recruit Players
+
+Create a professional player recruitment directory for team leaders.
+
+Allow team leaders to discover individual players based on their preferred roles and skills.
+
+Support useful player roles and filters, such as:
+
+- Assault.
+- Rush.
+- Sniper.
+- Support.
+- IGL.
+- Other available roles.
+
+Players should be displayed as individual player cards, not grouped under a single artificial squad.
+
+Include appropriate search and filters.
+
+Preserve existing team and team_members relationships wherever possible.
+
+## Esports Championships
+
+Make this a prominent competitive feature.
+
+Create professional championship cards and a dedicated championship details page.
+
+Support:
+- Single-match championships.
+- Multi-match championships.
+- Multiple stages.
+- Qualifiers.
+- Semi-finals.
+- Grand finals.
+- Participating teams.
+- Match schedules.
+- Rules.
+- Registration.
+- Rewards.
+- Match-by-match standings.
+- Cumulative leaderboard.
+
+Do not copy third-party tournament branding, logos, characters, artwork, or imply official affiliation.
+
+## Match Modes
+
+Keep Match Modes visually compact and secondary to Esports Championships.
+
+Use the existing approved mode list:
+
+- BR Full Map.
+- BR Survival.
+- BR Rush.
+- Only UMP.
+- Free Match.
+- CS 1v1.
+- CS 2v2.
+- CS 4v4.
+- CS 1 Tap.
+- CS Match.
+- Lone Wolf 1v1.
+- Lone Wolf 2v2.
+- Lone Wolf Duos.
+- Lone Wolf Headshot.
+
+Do not reintroduce BR Survival 2.
+
+Each card opens a filtered tournament listing.
+
+Admin must be able to:
+- Add or edit modes.
+- Upload or replace images independently.
+- Edit titles and descriptions.
+- Set display order.
+- Activate or deactivate modes.
+- Associate a mode with the correct tournament filter.
+
+Use database-driven content rather than hardcoded Android-only configuration.
+
+Do not create a Recent Champions section unless specifically requested.
+
+---
+
+# PHASE 6 — ADMIN & ORGANIZER CONTROL CENTER REDESIGN
+
+This is one of the most important Version 2.1 upgrades.
+
+The current Command Center is embedded inside Profile and uses horizontally scrolling controls such as UPI & QR, Deposits, Withdrawals, Broadcast, and Tickets.
+
+This arrangement is difficult to navigate and makes important actions hard to discover.
+
+Redesign it as a separate, dedicated, professional full-screen management dashboard.
+
+## Entry point
+
+Inside Profile, show a prominent management entry:
+
+**Admin & Organizer Control Center**
+
+Include:
+- Professional management icon.
+- Short description.
+- Relevant summary counts.
+- Clear navigation indicator.
+
+When tapped, open a separate full-screen Control Center.
+
+Do not keep all administrative controls embedded in the long Profile page.
+
+## Dashboard overview
+
+The dashboard should contain:
+
+1. Clear page title.
+2. Role indicator.
+3. Relevant summary statistics.
+4. Pending Actions.
+5. Quick Actions.
+6. Management Sections.
+
+Use actual backend data for counts. Never use hardcoded sample statistics.
+
+### Summary statistics
+
+Display relevant data such as:
+- Total tournaments.
+- Live tournaments.
+- Upcoming tournaments.
+- Completed tournaments.
+- Total players or registrations.
+- Pending requests.
+
+Only display metrics that can be reliably retrieved.
+
+### Pending Actions
+
+Show items requiring attention:
+
+- Deposit requests awaiting verification.
+- Withdrawal requests awaiting approval.
+- Results awaiting publication.
+- Support tickets awaiting response.
+- Championship matches awaiting result entry.
+- Refunds requiring attention.
+
+Every pending item must navigate directly to the relevant management page.
+
+Show accurate pending counts from backend data.
+
+### Quick Actions
+
+Provide clean, accessible quick actions such as:
+
+- Create Tournament.
+- Manage Results.
+- Broadcast Announcement.
+- App Settings.
+
+Keep only the most frequently used actions here.
+
+## Management Sections
+
+Organize all management features into clearly separated categories.
+
+### 1. Tournament Management
+
+- Create tournament.
+- Manage tournaments.
+- Registrations.
+- Participants.
+- Custom room credentials.
+- Match schedule.
+- Tournament results.
+- Payments and refunds.
+- Tournament settings.
+
+### 2. Championship Management
+
+- Create championship.
+- Manage championships.
+- Stages.
+- Matches.
+- Participating teams.
+- Standings.
+- Championship configuration.
+
+### 3. Results & Scoring
+
+- Enter results.
+- Edit results.
+- Upload result evidence.
+- Configure scoring.
+- Preview leaderboard.
+- Publish results.
+- Finalize results.
+
+### 4. Player & Team Management
+
+- Player directory.
+- Team directory.
+- Registrations.
+- Participation.
+- Player reports.
+- Team membership management.
+
+### 5. Wallet & Payments
+
+- UPI configuration.
+- QR management.
+- Deposit requests.
+- Withdrawal requests.
+- Transaction history.
+- Payment verification.
+- Refund management.
+- Wallet configuration.
+
+### 6. Communication & Content
+
+- Broadcast announcements.
+- Home banner management.
+- Important Notice.
+- FAQ.
+- Notification management.
+- Social and community links.
+
+### 7. Community & Support
+
+- Support tickets.
+- Player complaints.
+- Chat moderation.
+- User reports.
+- Moderation actions.
+
+### 8. Configuration
+
+- Match modes.
+- Tournament rules.
+- Scoring defaults.
+- Game configuration.
+- App settings.
+
+### 9. Activity & Audit Logs
+
+Record relevant management activities:
+- Who performed an action.
+- What was changed.
+- When it happened.
+- Relevant tournament or championship.
+- Previous and new values when appropriate.
+
+Maintain appropriate access restrictions.
+
+## Dashboard navigation design
+
+Use a consistent category-based layout with:
+- Professional icons.
+- Clear titles.
+- Short descriptions.
+- Appropriate pending counts.
+- Consistent card or list styling.
+- Easy navigation.
+
+Remove the current horizontally scrolling row of mixed management controls.
+
+Do not hide important features beyond the screen edge.
+
+Use full-screen dedicated management pages.
+
+---
+
+# PHASE 7 — TOURNAMENT MANAGEMENT REDESIGN
+
+Tournament Management must be one of the easiest sections to use.
+
+Create four clearly separated status categories:
+
+1. Current / Live.
+2. Upcoming.
+3. Completed.
+4. Cancelled.
+
+Display accurate tournament counts.
+
+## Current / Live
+
+Show tournaments that are currently active or ongoing.
+
+Provide relevant actions:
+- View details.
+- Manage participants.
+- View room details.
+- Manage match schedule.
+- Enter results.
+- Manage eligible operations.
+
+## Upcoming
+
+Show tournaments that are scheduled or accepting registrations.
+
+Provide:
+- View details.
+- Edit configuration.
+- Manage registration.
+- View participants.
+- Manage schedule.
+- Publish room credentials when appropriate.
+
+## Completed
+
+Show successfully completed tournaments.
+
+Provide:
+- View results.
+- View final leaderboard.
+- View participants.
+- View prize distribution.
+- View tournament history.
+
+Do not include cancelled tournaments here.
+
+## Cancelled
+
+Show cancelled tournaments separately.
+
+Provide:
+- Cancellation details.
+- Cancellation reason.
+- Refund status.
+- Participant information.
+- Relevant audit history.
+
+Do not treat cancelled tournaments as completed tournaments.
+
+## Search and filters
+
+Include:
+- Search by tournament name or ID.
+- Game mode filter.
+- Solo/Duo/Squad filter.
+- Date range.
+- Registration status.
+- Relevant organizer filter.
+- Appropriate sorting.
+
+## Tournament cards
+
+Cards should show:
+- Tournament thumbnail.
+- Tournament name.
+- Mode.
+- Date/time.
+- Number of registered teams or players.
+- Entry fee, if applicable.
+- Status.
+- One clear Manage action.
+
+Avoid unnecessary information overload.
+
+## Individual tournament management page
+
+When a tournament is opened, use clearly separated management sections:
+
+1. Overview.
+2. Registrations & Participants.
+3. Custom Room Management.
+4. Match Schedule.
+5. Results & Scoring.
+6. Payments & Refunds.
+7. Tournament Settings.
+
+Keep Custom Room Management inside the relevant tournament instead of displaying unrelated cancelled tournaments in a global room management list.
+
+Preserve the existing tournament-specific room and credential workflows.
+
+---
+
+# PHASE 8 — JOIN TOURNAMENT AND VIEW CREDENTIALS
+
+Fix the placement and visibility of Join and View Credentials actions.
+
+Important final behavior:
+
+Before successful registration:
+- Show Join Tournament.
+
+After successful registration, but before room credentials are published:
+- Show Waiting for Credentials.
+
+After credentials are published:
+- Show View Credentials.
+
+Do not display View Credentials before successful registration.
+
+Do not make these buttons permanently sticky at the bottom.
+
+They must scroll naturally with the tournament details page and appear at an accessible position rather than being buried beneath excessive content.
+
+Maintain:
+- Minimum 48dp touch height.
+- Proper spacing.
+- Adequate bottom padding.
+- No clipping or overlapping.
+- Existing registration/payment/credential authorization logic.
+
+Only eligible registered players may view credentials.
+
+---
+
+# PHASE 9 — CHAMPIONSHIP MANAGEMENT AND RESULTS
+
+Build a structured multi-match championship system using compatible existing backend functionality.
+
+Support:
+
+- Single-match championship.
+- Multi-match championship.
+- Multiple stages.
+- Qualifiers.
+- Semi-finals.
+- Grand finals.
+- Team-based standings.
+- Match-by-match standings.
+- Cumulative leaderboard.
+
+## Championship details
+
+Show:
+- Championship cover.
+- Championship name.
+- Status.
+- Game mode.
+- Format.
+- Stages.
+- Participating teams.
+- Rewards.
+- Rules.
+- Match schedule.
+
+## Results dashboard
+
+Show:
+- Championship overview.
+- Champion.
+- Final standings.
+- Individual match tabs.
+- Match-specific result tables.
+- Cumulative leaderboard.
+- Prize distribution.
+
+Users must be able to view both:
+1. A separate page for an individual match result.
+2. Match tabs inside the overall championship results dashboard.
+
+## Match-specific result formats
+
+Battle Royale Solo/Duo/Squad:
+- Team/player.
+- Placement.
+- Kills.
+- Placement points.
+- Kill points.
+- Total points.
+- Rewards.
+
+CS 1v1/2v2/4v4:
+- Winner/team.
+- Opponent.
+- Final score.
+- Round statistics.
+
+Lone Wolf:
+- Winner.
+- Opponent.
+- Round score.
+
+One Tap/Headshot:
+- Winner.
+- Final score.
+- Relevant statistics.
+
+## Admin and organizer result workflow
+
+Allow authorized users to:
+
+1. Select championship.
+2. Select stage.
+3. Select match.
+4. Enter structured result data.
+5. Upload official result screenshots or supporting evidence.
+6. Preview results.
+7. Review cumulative standings.
+8. Edit before publishing.
+9. Publish or unpublish.
+10. Finalize championship results.
+
+Screenshots are supporting evidence only. Do not automatically infer final winners from uploaded images.
+
+Structured result data must drive calculations and standings.
+
+## Scoring configuration
+
+Support:
+- Configurable placement points.
+- Configurable kill points.
+- Configurable tie-breakers.
+- Configurable placement rewards.
+- Kill rewards.
+- Special awards.
+- Prize pool validation.
+
+Individual match standings must be independently editable and publishable.
+
+Overall standings must combine the configured scores across matches.
+
+## Finalization
+
+Support both:
+
+Manual finalization:
+- Authorized user clicks Finalize Results.
+
+Automatic finalization:
+- Only after the last scheduled match and only when all required results are published and verified.
+
+Once finalized, lock ordinary edits.
+
+Corrections must require authorized reopening and preserve audit history.
+
+---
+
+# PHASE 10 — ORGANIZER AND ADMIN PERMISSIONS
+
+Use one consistent Control Center design, but enforce role-specific access.
+
+## Admin
+
+Admin can:
+- View all tournaments.
+- Manage all tournaments.
+- Manage all championships.
+- Manage organizers.
+- Manage results.
+- Manage authorized wallet operations.
+- Manage global configuration.
+- Review audit logs.
+- Manage global content and announcements.
+
+## Organizer
+
+Organizer can:
+- Create tournaments.
+- Manage only their own tournaments.
+- Manage only their own championships.
+- Manage their own registrations and participants.
+- Enter and edit authorized results.
+- Upload result evidence.
+- Publish results.
+- Finalize their own championships within authorized permissions.
+
+Organizers cannot:
+- Manage another organizer's tournaments.
+- Manage another organizer's championships.
+- Change global scoring configuration.
+- Promote themselves or other users to Admin.
+- Access unauthorized wallet or global administrative operations.
+
+Admin remains responsible for granting organizer roles.
+
+IMPORTANT:
+
+Do not rely only on hiding UI buttons.
+
+Enforce permissions through backend authorization and Supabase RLS.
+
+Do not expose sensitive user information, especially mobile numbers.
+
+---
+
+# PHASE 11 — CHAT REDESIGN
+
+Create a modern messaging experience.
+
+Chat is for communication, not player recruitment.
+
+Find a Team and Recruit Players must remain on Home, not inside Chat.
+
+## Chat main page
+
+Show:
+- Chat header.
+- Short community description.
+- Search.
+- Friend requests / people-plus icon.
+- Pending friend request count.
+- Three chat categories.
+
+Categories:
+
+1. Global.
+2. Personal.
+3. Squads.
+
+Show Recent Conversations below these categories.
+
+Each conversation row may show:
+- Avatar.
+- Name.
+- Last-message preview.
+- Timestamp.
+- Unread count.
+- Online/offline indicator where supported.
+
+## Global Chat
+
+A public Revora community conversation.
+
+Show sender avatar, IGN and timestamp at the beginning of a consecutive message group.
+
+Avoid repeating sender details unnecessarily.
+
+## Personal Chat
+
+Private one-to-one communication between accepted friends.
+
+Support:
+- Friend search by IGN or UID.
+- Public profile preview.
+- Send friend request.
+- Accept request.
+- Decline request.
+- Sent requests.
+- Blocked players.
+- Personal conversations.
+
+Only accepted friends can initiate or use Personal Chat according to the approved friend relationship rules.
+
+Do not expose phone numbers or private profile information.
+
+## Squads / Team Chat
+
+Private group communication for actual team members.
+
+Membership must be derived from valid team membership and invitation acceptance.
+
+- Team leader and accepted members can access.
+- Removing a member removes their access.
+- Friend status must remain independent of team membership.
+
+## Messaging UI
+
+Use:
+- Own messages on the right with blue styling.
+- Received messages on the left with neutral styling.
+- Read/delivered indicators where supported.
+- Bubble timestamps.
+- Appropriate grouping of consecutive messages.
+
+Support text and emoji.
+
+Do not add:
+- Voice calls.
+- Video calls.
+- Voice messages.
+- Image attachments.
+- Video attachments.
+- Media sending.
+
+## Online presence
+
+Use Supabase Realtime Presence for live online state where appropriate.
+
+Persistent last-seen information requires a reliable heartbeat or lifecycle-based timestamp mechanism.
+
+Do not treat device-token activity timestamps as definitive online status.
+
+Implement suitable timeout handling and avoid falsely reporting users as online.
+
+## Chat security
+
+Audit existing chat schema and RLS.
+
+The existing chat_messages implementation may support GLOBAL and TEAM but may not provide a dedicated secure PERSONAL message channel.
+
+If private messaging requires new structures, implement them additively with strict authorization and correct RLS.
+
+Never bypass RLS to make messaging work.
+
+---
+
+# PHASE 12 — WALLET AND PAYMENTS
+
+Preserve the existing wallet, deposit, withdrawal, transaction, and payment verification functionality.
+
+Improve navigation and presentation by organizing all payment-related operations under Wallet & Payments in the Control Center.
+
+Support:
+- Deposit requests.
+- Withdrawal requests.
+- UPI configuration.
+- QR management.
+- Transaction history.
+- Payment verification.
+- Refund tracking.
+- Relevant wallet settings.
+
+Use real backend transaction data.
+
+Maintain existing financial calculations and authorization.
+
+Do not create fake balances or fake transaction records.
+
+Only authorized administrators may approve relevant payment operations.
+
+Keep the player-facing Wallet experience separate from administrative payment management.
+
+---
+
+# PHASE 13 — CONTENT, NOTIFICATIONS AND SUPPORT
+
+## Content and communication
+
+Provide separate management for:
+- Home banners.
+- Broadcast announcements.
+- Important Notice.
+- FAQ.
+- Social links.
+- Community links.
+- Notification campaigns.
+
+Reuse existing compatible Supabase tables and Storage functionality.
+
+Ensure uploaded banners and tournament thumbnails are displayed correctly.
+
+## Notifications
+
+Preserve existing Firebase Cloud Messaging implementation.
+
+Audit existing:
+- Device token registration.
+- send-fcm Edge Function.
+- Notification outbox.
+- Notification history.
+- Notification center.
+- Unread badges.
+
+Do not introduce duplicate notification infrastructure.
+
+Admin should receive relevant deposit and withdrawal notifications.
+
+Organizers should receive relevant notifications about their tournaments.
+
+Players should receive appropriate tournament and result notifications.
+
+Notifications should work when the app is in the background or closed, subject to Android notification permissions and platform behavior.
+
+## Support
+
+Organize:
+- Support tickets.
+- Player complaints.
+- Reports.
+- Moderation actions.
+
+Display useful statuses and pending counts.
+
+Ensure authorized staff can respond and update tickets.
+
+---
+
+# PHASE 14 — PROFILE REDESIGN
+
+Keep Profile clean and organized.
+
+Organize:
+- Account information.
+- Statistics.
+- Top players.
+- Notification preferences.
+- Important Notice.
+- FAQ.
+- About.
+- Instagram.
+- WhatsApp.
+- Contact and support.
+- Privacy Policy.
+- Terms & Conditions.
+- Connections.
+- Admin/Organizer Control Center entry, when authorized.
+
+The Control Center should open as a separate full-screen dashboard.
+
+Do not embed every management function into the long Profile screen.
+
+Keep private information visible only to its authorized owner and administrators.
+
+---
+
+# PHASE 15 — GLOBAL LIGHT/DARK READABILITY AUDIT
+
+This is a critical requirement.
+
+The current Light theme has insufficiently visible text in certain areas, particularly Chat.
+
+Audit the entire application in both themes.
+
+Test:
+
+- Home.
+- Matches.
+- Tournament details.
+- Championship pages.
+- Results.
+- Chat.
+- Global chat.
+- Personal chat.
+- Team chat.
+- Friend requests.
+- Wallet.
+- Transactions.
+- Profile.
+- Admin Control Center.
+- Organizer Control Center.
+- Payment management.
+- Dialogs.
+- Forms.
+- Dropdowns.
+- Search fields.
+- Empty states.
+- Notifications.
+- Selected states.
+- Disabled states.
+- Error states.
+
+Use centralized theme-aware color tokens.
+
+Do not scatter hardcoded colors across individual screens.
+
+Ensure:
+- Strong text/background contrast.
+- Clearly visible secondary text.
+- Readable placeholders.
+- Visible icons.
+- Consistent cards and dividers.
+- Proper button contrast.
+- Readable tables.
+- Correct focus and error states.
+
+Test actual screens in both Light and Dark modes.
+
+Do not consider a theme complete merely because the background changes.
+
+All text and controls must remain clearly visible.
+
+---
+
+# PHASE 16 — TECHNICAL AND DATABASE SAFETY
+
+Before adding database structures:
+
+1. Inspect existing schema.
+2. Inspect relationships.
+3. Inspect current RLS.
+4. Inspect existing RPC functions.
+5. Inspect Storage policies.
+6. Identify reusable structures.
+7. Determine the minimum necessary changes.
+
+Use additive database changes only.
+
+If a new table is needed:
+- Add appropriate primary keys.
+- Add foreign keys.
+- Add indexes.
+- Add timestamps.
+- Add appropriate status fields.
+- Add secure RLS policies.
+- Validate ownership and permissions.
+
+Do not expose sensitive records.
+
+Do not use broad permissive policies.
+
+Do not introduce destructive Room migrations.
+
+Review the existing Room database migration history carefully, including any missing migrations and destructive fallback configuration.
+
+Preserve existing user data.
+
+For all Supabase operations:
+- Handle loading states.
+- Handle errors.
+- Handle empty responses.
+- Validate data.
+- Handle network failures.
+- Prevent duplicate submissions.
+- Avoid race conditions where possible.
+
+Do not claim a feature is connected unless it actually uses the backend.
+
+Do not use hardcoded sample data to simulate completed functionality.
+
+---
+
+# PHASE 17 — UI AND FUNCTIONAL QUALITY ASSURANCE
+
+After implementation, test every changed feature.
+
+## Visual testing
+
+Test:
+- Light theme.
+- Dark theme.
+- System theme.
+- Small Android screens.
+- Different display densities.
+- Larger font scaling.
+- Long names and descriptions.
+- Empty states.
+- Large data lists.
+- Scroll behavior.
+- Bottom navigation.
+- Button accessibility.
+- Dialog placement.
+
+## Functional testing
+
+Test:
+- Login and logout.
+- Profile loading.
+- Home banner navigation.
+- Tournament filters.
+- Tournament creation.
+- Tournament editing.
+- Registration.
+- Payment flow.
+- Credential visibility.
+- Cancellation.
+- Refund handling.
+- Results entry.
+- Result publication.
+- Championship standings.
+- Chat permissions.
+- Friend requests.
+- Team membership.
+- Deposit verification.
+- Withdrawal approval.
+- Notifications.
+- Admin permissions.
+- Organizer permissions.
+
+## Regression testing
+
+Verify that existing Version 1.3 functionality still works after the Version 2.1 upgrade.
+
+No feature should be considered complete merely because its UI looks correct.
+
+Test its real backend behavior.
+
+---
+
+# PHASE 18 — IMPLEMENTATION PRIORITY
+
+Implement in this order:
+
+**Priority 1 — Foundation**
+- Complete project audit.
+- Theme system.
+- Global typography.
+- Professional icon system.
+- Navigation and reusable components.
+
+**Priority 2 — Control Center**
+- Dedicated Profile entry.
+- Full-screen Admin/Organizer dashboard.
+- Overview.
+- Pending Actions.
+- Quick Actions.
+- Management categories.
+- Role-based access.
+
+**Priority 3 — Tournament Management**
+- Current/Live.
+- Upcoming.
+- Completed.
+- Cancelled.
+- Search and filters.
+- Dedicated tournament management sections.
+- Custom Room Management.
+- Join/View Credentials accessibility.
+
+**Priority 4 — Championships**
+- Championship details.
+- Multi-match stages.
+- Match-by-match results.
+- Cumulative leaderboard.
+- Scoring configuration.
+- Result publication and finalization.
+
+**Priority 5 — Home and Player Experience**
+- Home redesign.
+- Tournament Hub.
+- Find Your Squad.
+- Recruit Players.
+- Esports Championships.
+- Match Modes.
+
+**Priority 6 — Chat**
+- Global.
+- Personal.
+- Squads.
+- Friends.
+- Presence.
+- Secure messaging.
+
+**Priority 7 — Wallet, Content and Support**
+- Payment management.
+- Banners.
+- Broadcasts.
+- Tickets.
+- Notifications.
+- Profile improvements.
+
+**Priority 8 — Complete QA**
+- Theme audit.
+- Security audit.
+- Functional tests.
+- Regression tests.
+- Production build validation.
+
+---
+
+# FINAL IMPLEMENTATION INSTRUCTIONS
+
+Follow these instructions throughout the project:
+
+1. Work inside the existing Revora project.
+2. Preserve the existing application architecture wherever practical.
+3. Reuse existing working business logic.
+4. Make UI changes without unnecessarily changing backend behavior.
+5. Implement only verified requirements.
+6. Do not introduce fake or demo content.
+7. Do not remove working functionality.
+8. Do not perform destructive database operations.
+9. Maintain secure role-based permissions.
+10. Keep the existing Revora app logo unchanged.
+11. Use professional, consistent feature icons throughout the application.
+12. Make both Light and Dark themes fully readable.
+13. Keep all screens compact, polished, responsive, and easy to navigate.
+14. Ensure all important actions are accessible.
+15. Validate each major implementation stage before proceeding.
+16. Fix compilation errors and runtime issues.
+17. Verify all modified features against the actual Supabase backend.
+18. Do not mark incomplete functionality as finished.
+
+## REQUIRED FINAL REPORT
+
+When implementation is complete, provide a clear report containing:
+
+- What was already present and reused.
+- What UI screens were redesigned.
+- What new functionality was implemented.
+- What existing functionality was preserved.
+- What Supabase changes were made, if any.
+- What security and RLS changes were made, if any.
+- What tests were completed.
+- Any remaining issues.
+- Any features that could not be completed.
+
+Do not claim that something was implemented if it was only designed or partially connected.
+
+**FINAL GOAL:**
+
+Revora Version 2.1 must feel like a premium, professional esports platform with an expert-designed interface, a clean and powerful Admin/Organizer Control Center, easy tournament management, structured championship management, secure communication, excellent Light/Dark theme readability, and reliable production functionality.
+
+The existing Revora identity and all working Version 1.3 features must remain protected throughout the upgrade.
