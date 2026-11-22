@@ -812,7 +812,7 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
     }
 
     fun startGoogleRegistration(context: Context, onDone: (Boolean) -> Unit = {}) {
-        Log.d("ArenaX_Auth", "ViewModel Google registration initiated")
+        Log.d("ArenaX_Auth", "ViewModel Google authentication initiated")
         _authError.value = null
         _googleCollisionEmail.value = null
         _authSuccessMessage.value = null
@@ -846,13 +846,17 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                Log.w("ArenaX_Auth", "Unexpected exception during Google registration: ${com.example.data.remote.supabase.redactSensitiveHeaders(e.message)}")
+                Log.w("ArenaX_Auth", "Unexpected exception during Google authentication: ${com.example.data.remote.supabase.redactSensitiveHeaders(e.message)}")
                 _authError.value = com.example.data.remote.supabase.parseAuthErrorMessage(e)
                 onDone(false)
             } finally {
                 _isAuthLoading.value = false
             }
         }
+    }
+
+    fun startGoogleLogin(context: Context, onDone: (Boolean) -> Unit = {}) {
+        startGoogleRegistration(context, onDone)
     }
 
     fun completeGoogleRegistration(

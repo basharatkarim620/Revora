@@ -166,6 +166,51 @@ class RevoraGoogleRegistrationTest {
     // 2. Returning Google user: Goes straight to Home without overwriting profile
     // -------------------------------------------------------------------------
     @Test
+    fun test02_loginTabGoogleButton_logsInReturningGoogleAccount() {
+        val existingUuid = "22222222-3333-4444-8555-666666666666"
+        val existingProfile = UserDto(
+            id = existingUuid,
+            email = "veteran@gmail.com",
+            fullName = "Veteran Pro",
+            username = "vet_pro",
+            freeFireIgn = "RVX_VETERAN",
+            freeFireUid = "777888999",
+            preferredMode = "SQUAD",
+            teamName = "Apex Wolves",
+            mobileNumber = "9123456789",
+            role = "PLAYER",
+            walletBalance = 2500
+        )
+        fakeCredentialAuth.nextResult = GoogleCredentialResult.Success(
+            idToken = "returning-login-token",
+            rawNonce = "returning-login-nonce",
+            email = "veteran@gmail.com"
+        )
+        fakeRemote.seedAuthAccount(existingUuid, "veteran@gmail.com", existingProfile)
+
+        composeRule.setContent {
+            MyApplicationTheme {
+                ArenaXApp(viewModel = viewModel)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_google_login")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5000) {
+            ShadowLooper.idleMainLooper()
+            viewModel.currentUser.value?.id == existingUuid
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("bottom_nav_bar").assertIsDisplayed()
+        assertEquals(existingUuid, viewModel.currentUser.value?.id)
+        assertNull(viewModel.pendingGoogleRegistration.value)
+    }
+
+    @Test
     fun test02_returningGoogleUser_logsInDirectlyWithoutReRegisteringOrOverwriting() = runBlocking {
         val existingUuid = "22222222-3333-4444-8555-666666666666"
         val existingProfile = UserDto(

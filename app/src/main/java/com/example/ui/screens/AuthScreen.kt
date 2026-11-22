@@ -513,6 +513,54 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "OR",
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = appColors.textTertiary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                Log.d("ArenaX_Auth", "Continue with Google login clicked in AuthScreen")
+                                viewModel.startGoogleLogin(context)
+                            },
+                            enabled = !isAuthLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = appColors.cardElevated,
+                                contentColor = appColors.textPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("btn_google_login")
+                        ) {
+                            if (isAuthLoading) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    color = FireOrange,
+                                    strokeWidth = 2.5.dp
+                                )
+                            } else {
+                                GoogleGLogoBadge(modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = stringResource(R.string.auth_continue_with_google),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = appColors.textPrimary
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             } else {
