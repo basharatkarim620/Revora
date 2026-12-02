@@ -18,6 +18,8 @@ import io.github.jan.supabase.storage.Storage
 import io.ktor.client.engine.okhttp.OkHttp
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
+import io.github.jan.supabase.serializer.KotlinXSerializer
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 
 /**
@@ -262,6 +264,7 @@ object SupabaseClientProvider {
         }.getOrNull()
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     val client: SupabaseClient by lazy {
         val cleanUrl = SupabaseConfig.supabaseUrl
         val anonKey = SupabaseConfig.supabaseAnonKey
@@ -272,6 +275,14 @@ object SupabaseClientProvider {
             supabaseUrl = cleanUrl,
             supabaseKey = anonKey
         ) {
+            defaultSerializer = KotlinXSerializer(
+                Json {
+                    ignoreUnknownKeys = true
+                    coerceInputValues = true
+                    encodeDefaults = true
+                    explicitNulls = false
+                }
+            )
             httpEngine = OkHttp.create {
                 config {
                     retryOnConnectionFailure(true)

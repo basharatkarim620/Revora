@@ -1174,16 +1174,17 @@ fun RevoraFaqDialog(onDismiss: () -> Unit) {
 
 @Composable
 fun AboutRevoraDialog(onDismiss: () -> Unit) {
+    val appVersion = com.example.BuildConfig.VERSION_NAME
     val sections = listOf(
-        "Revora Esports Platform (v1.2.3)" to "Revora v1.2.3 is a competitive esports tournament & custom-room management application built for solo players, duos, and organized esports squads.",
+        "Revora Esports Platform (v$appVersion)" to "Revora v$appVersion is a competitive esports tournament & custom-room management application built for solo players, duos, and organized esports squads.",
         "Complete Squad & Tournament Ecosystem" to "Create and manage verified squads with Vice-Captains, leadership transfer confirmation, locked tournament rosters, squad invitations in chat, and Instagram-style Seen messages.",
         "Verified Custom Rooms & Squads" to "Organizers schedule multi-match tournaments, manage slot capacity, release confidential custom room credentials to confirmed players, and publish verified match standings.",
         "Transparent Revora Wallet Ledger" to "Every deposit, tournament entry deduction, refund, per-kill bounty, placement prize, and withdrawal request is recorded with an auditable ledger reference.",
         "Fair Play & Manual Verification" to "Tournament results and manual UPI transactions are reviewed by authorized staff to protect competitive integrity."
     )
     InfoListDialog(
-        title = "ABOUT REVORA • v1.2.3",
-        subtitle = "Revora Version 1.2.3 • Find tournaments. Build your squad. Compete to win.",
+        title = "ABOUT REVORA • v$appVersion",
+        subtitle = "Revora Version $appVersion • Find tournaments. Build your squad. Compete to win.",
         items = sections,
         tag = "dialog_about_revora",
         onDismiss = onDismiss

@@ -12,6 +12,10 @@ import com.example.data.remote.dto.ChampionshipStandingDto
 import com.example.data.remote.dto.ChatMessageDto
 import com.example.data.remote.dto.FriendRequestDto
 import com.example.data.remote.dto.MatchModeConfigDto
+import com.example.data.remote.dto.ModerationActionRecordDto
+import com.example.data.remote.dto.ModerationActionType
+import com.example.data.remote.dto.ModerationJsonParser
+import com.example.data.remote.dto.ModerationStatusDto
 import com.example.data.remote.dto.PlayerAvailabilityPostDto
 import com.example.data.remote.dto.RefundRequestDto
 import com.example.data.remote.dto.RegistrationDto
@@ -7397,10 +7401,6 @@ open class SupabaseDataSource {
                 put("ends_at", endIso)
                 put("status", validStatus)
                 put("is_active", validStatus == "ACTIVE" || normalized.isCurrentlyActive)
-                if (!normalized.createdBy.isNullOrBlank() && TournamentUtils.isValidUuid(normalized.createdBy)) {
-                    put("created_by", normalized.createdBy.trim())
-                }
-                put("updated_at", nowIso)
             }
             val rows = client.from("ranked_seasons")
                 .upsert(payload) { select() }
@@ -7409,8 +7409,8 @@ open class SupabaseDataSource {
                 ?: return@withContext Result.failure(Exception("Supabase did not return the saved ranked season row."))
             Result.success(saved)
         } catch (e: Exception) {
-            Log.w(tag, "upsertRankedSeason failed: ${e.message}")
-            Result.failure(e)
+            Log.w(tag, "upsertRankedSeason failed: ${redactSensitiveHeaders(e.message)}")
+            Result.failure(Exception(parsePostgrestErrorMessage(e), e))
         }
     }
 
@@ -7536,9 +7536,6 @@ open class SupabaseDataSource {
             return@withContext Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
         }
         try {
-            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
-                timeZone = java.util.TimeZone.getTimeZone("UTC")
-            }.format(java.util.Date())
             val payload = buildJsonObject {
                 put("tier_key", config.effectiveTierKey)
                 put("rank_name", config.rankName.trim().ifBlank { config.tierEnum.displayName })
@@ -7553,7 +7550,6 @@ open class SupabaseDataSource {
                 put("max_kill_rp_cap", config.maxKillRpCap.coerceAtLeast(0))
                 put("allow_demotion", config.allowDemotion)
                 put("demotion_loss_rp", config.demotionLossRp.coerceAtLeast(0))
-                put("updated_at", nowIso)
             }
             val rows = client.from("rank_tier_configs")
                 .upsert(payload) { select() }
@@ -7562,8 +7558,8 @@ open class SupabaseDataSource {
                 ?: return@withContext Result.failure(Exception("Supabase did not return the saved rank tier configuration."))
             Result.success(saved)
         } catch (e: Exception) {
-            Log.w(tag, "upsertRankTierConfig failed: ${e.message}")
-            Result.failure(e)
+            Log.w(tag, "upsertRankTierConfig failed: ${redactSensitiveHeaders(e.message)}")
+            Result.failure(Exception(parsePostgrestErrorMessage(e), e))
         }
     }
 
@@ -7723,7 +7719,7 @@ open class SupabaseDataSource {
                 put("reward_badge_code", mission.rewardBadgeCode.trim())
                 put("reward_badge_image_url", mission.rewardBadgeImageUrl.trim())
                 put("status", mission.status.trim().uppercase().ifBlank { "PUBLISHED" })
-                put("publish_at", mission.publishAt.trim().ifBlank { nowIso })
+                put("publish_at", mission.publishAt?.trim().orEmpty().ifBlank { nowIso })
                 if (!mission.expiresAt.isNullOrBlank()) {
                     put("expires_at", mission.expiresAt.trim())
                 }
@@ -8295,6 +8291,211 @@ open class SupabaseDataSource {
         if (!SupabaseConfig.isLiveConfigured) return
         runCatching { client.realtime.removeAllChannels() }
         runCatching { client.realtime.disconnect() }
+    }
+
+    // ========================================================================
+    // PART 15: USER MODERATION (BAN TEMPORARY / BAN PERMANENT / UNBAN & AUDIT)
+    // ========================================================================
+
+    open suspend fun fetchMyModerationStatus(): Result<ModerationStatusDto> = withContext(Dispatchers.IO) {
+        if (!hasActiveSession()) {
+            return@withContext Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
+        }
+        val uid = getCurrentUserId() ?: SupabaseClientProvider.getCurrentUserIdOrNull().orEmpty()
+        try {
+            val rpcRes = client.postgrest.rpc("get_my_moderation_status")
+            val parsed = ModerationJsonParser.parseStatus(rpcRes.data, fallbackUserId = uid)
+            Result.success(parsed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "fetchMyModerationStatus RPC warning: ${redactSensitiveHeaders(e.message)}")
+            Result.failure(Exception(parsePostgrestErrorMessage(e), e))
+        }
+    }
+
+    open suspend fun listUserModerationActions(targetUserId: String): Result<List<ModerationActionRecordDto>> = withContext(Dispatchers.IO) {
+        if (!hasActiveSession()) {
+            return@withContext Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
+        }
+        val cleanId = targetUserId.trim()
+        if (!TournamentUtils.isValidUuid(cleanId)) {
+            return@withContext Result.failure(Exception("A valid player UUID is required to inspect moderation history."))
+        }
+        try {
+            val rpcRes = client.postgrest.rpc(
+                "list_user_moderation_actions",
+                buildJsonObject {
+                    put("p_target_user_id", cleanId)
+                }
+            )
+            val parsed = ModerationJsonParser.parseActions(rpcRes.data, fallbackTargetUserId = cleanId)
+            Result.success(parsed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "listUserModerationActions RPC failed: ${redactSensitiveHeaders(e.message)}")
+            Result.failure(Exception(parsePostgrestErrorMessage(e), e))
+        }
+    }
+
+    open suspend fun moderateUserViaEdgeFunction(
+        targetUserId: String,
+        actionType: ModerationActionType,
+        reason: String,
+        durationHours: Int? = null
+    ): Result<ModerationStatusDto> = withContext(Dispatchers.IO) {
+        val cleanTargetId = targetUserId.trim()
+        val cleanReason = reason.trim()
+        val currentUid = getCurrentUserId() ?: SupabaseClientProvider.getCurrentUserIdOrNull().orEmpty()
+        if (!TournamentUtils.isValidUuid(cleanTargetId)) {
+            return@withContext Result.failure(Exception("A valid player UUID is required."))
+        }
+        if (currentUid.isNotBlank() && cleanTargetId.equals(currentUid, ignoreCase = true)) {
+            return@withContext Result.failure(Exception("Administrators cannot ban or moderate their own account."))
+        }
+        if (cleanReason.length < 3) {
+            return@withContext Result.failure(Exception("Please enter a clear moderation reason (at least 3 characters)."))
+        }
+        if (actionType == ModerationActionType.BAN_TEMPORARY && (durationHours == null || durationHours <= 0)) {
+            return@withContext Result.failure(Exception("Temporary ban duration must be at least 1 hour."))
+        }
+        val accessToken = SupabaseClientProvider.resolveAccessTokenAsync()
+            ?: return@withContext Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
+
+        try {
+            val endpoint = "${SupabaseConfig.supabaseUrl.trimEnd('/')}/functions/v1/revora-user-moderation"
+            val conn = (java.net.URL(endpoint).openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10000
+                readTimeout = 15000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", SupabaseConfig.supabaseAnonKey)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
+            val nowMs = System.currentTimeMillis()
+            val expiresIso = if (actionType == ModerationActionType.BAN_TEMPORARY && durationHours != null) {
+                val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }
+                isoFmt.format(java.util.Date(nowMs + durationHours.toLong() * 3600_000L))
+            } else {
+                null
+            }
+            val payload = buildJsonObject {
+                put("target_user_id", cleanTargetId)
+                put("action", actionType.wireValue)
+                put("action_type", actionType.wireValue)
+                put("reason", cleanReason)
+                if (actionType == ModerationActionType.BAN_TEMPORARY && durationHours != null) {
+                    put("duration_hours", durationHours)
+                    if (expiresIso != null) {
+                        put("expires_at", expiresIso)
+                    }
+                }
+            }.toString()
+            conn.outputStream.use { os -> os.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bodyText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+
+            if (code !in 200..299) {
+                val parsedErr = runCatching {
+                    val obj = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                        .parseToJsonElement(bodyText) as? JsonObject
+                    obj?.get("error")?.jsonPrimitive?.contentOrNull
+                        ?: obj?.get("message")?.jsonPrimitive?.contentOrNull
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+                val message = parsedErr ?: when (code) {
+                    401 -> "Your admin session expired. Please sign in again."
+                    403 -> "Unauthorized: Administrator privileges are required for user moderation."
+                    else -> "Moderation request failed (HTTP $code)."
+                }
+                return@withContext Result.failure(Exception(message))
+            }
+
+            val parsed = ModerationJsonParser.parseStatus(bodyText, fallbackUserId = cleanTargetId)
+            val normalizedStatus = when (actionType) {
+                ModerationActionType.UNBAN -> parsed.copy(
+                    userId = cleanTargetId,
+                    isBanned = false,
+                    isRestricted = false,
+                    status = "ACTIVE",
+                    actionType = ModerationActionType.UNBAN.wireValue,
+                    reason = cleanReason
+                )
+                ModerationActionType.BAN_TEMPORARY -> parsed.copy(
+                    userId = cleanTargetId,
+                    isBanned = true,
+                    isRestricted = true,
+                    status = "TEMPORARY_BAN",
+                    actionType = ModerationActionType.BAN_TEMPORARY.wireValue,
+                    banType = "TEMPORARY",
+                    reason = parsed.reason.ifBlank { cleanReason },
+                    expiresAt = parsed.expiresAt ?: expiresIso,
+                    durationHours = parsed.durationHours ?: durationHours
+                )
+                ModerationActionType.BAN_PERMANENT -> parsed.copy(
+                    userId = cleanTargetId,
+                    isBanned = true,
+                    isRestricted = true,
+                    status = "PERMANENT_BAN",
+                    actionType = ModerationActionType.BAN_PERMANENT.wireValue,
+                    banType = "PERMANENT",
+                    reason = parsed.reason.ifBlank { cleanReason },
+                    expiresAt = null
+                )
+            }
+            Result.success(normalizedStatus)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "moderateUserViaEdgeFunction failed: ${redactSensitiveHeaders(e.message)}")
+            Result.failure(Exception(parsePostgrestErrorMessage(e), e))
+        }
+    }
+
+    open suspend fun adminSearchUsersForModeration(query: String): Result<List<UserDto>> = withContext(Dispatchers.IO) {
+        if (!hasActiveSession()) {
+            return@withContext Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
+        }
+        val clean = query.trim().removePrefix("@").trim()
+        try {
+            val usersRows = runCatching {
+                client.from("users")
+                    .select {
+                        if (clean.isNotEmpty()) {
+                            filter {
+                                or {
+                                    if (TournamentUtils.isValidUuid(clean)) {
+                                        eq("id", clean)
+                                    }
+                                    ilike("free_fire_ign", "%$clean%")
+                                    ilike("username", "%$clean%")
+                                    ilike("free_fire_uid", "%$clean%")
+                                    ilike("email", "%$clean%")
+                                    ilike("full_name", "%$clean%")
+                                }
+                            }
+                        }
+                        limit(35)
+                    }
+                    .decodeList<UserDto>()
+            }
+            val list = if (usersRows.isSuccess && usersRows.getOrNull()?.isNotEmpty() == true) {
+                usersRows.getOrThrow()
+            } else {
+                searchPublicPlayers(clean)
+            }
+            Result.success(list.distinctBy { it.id })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "adminSearchUsersForModeration failed: ${redactSensitiveHeaders(e.message)}")
+            Result.failure(Exception(parsePostgrestErrorMessage(e), e))
+        }
     }
 }
 

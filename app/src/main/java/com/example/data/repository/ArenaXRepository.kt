@@ -31,6 +31,9 @@ import com.example.data.remote.dto.ChatMessageDto
 import com.example.data.remote.dto.FriendRequestDto
 import com.example.data.remote.dto.HomeBannerDto
 import com.example.data.remote.dto.MatchModeConfigDto
+import com.example.data.remote.dto.ModerationActionRecordDto
+import com.example.data.remote.dto.ModerationActionType
+import com.example.data.remote.dto.ModerationStatusDto
 import com.example.data.remote.dto.PlayerAvailabilityPostDto
 import com.example.data.remote.dto.RegistrationDto
 import com.example.data.remote.dto.SquadRecruitmentPostDto
@@ -198,6 +201,14 @@ class ArenaXRepository(
 
     private val _isRankedOfflineFallback = MutableStateFlow(false)
     val isRankedOfflineFallback: StateFlow<Boolean> = _isRankedOfflineFallback.asStateFlow()
+
+    // User Moderation State (Live RPC / Edge Function backed)
+    private val _myModerationStatus = MutableStateFlow<ModerationStatusDto?>(null)
+    val myModerationStatus: StateFlow<ModerationStatusDto?> = _myModerationStatus.asStateFlow()
+
+    fun isCurrentUserRestricted(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return _myModerationStatus.value?.isCurrentlyRestricted(nowMs) == true
+    }
 
     private var hasServerMissionProgressSnapshot: Boolean = false
     private var careerRpCarryoverFloor: Int = 0
@@ -610,6 +621,7 @@ class ArenaXRepository(
     private suspend fun clearLocalLoggedInUsersSafely() {
         val prevId = _sessionUser.value?.id ?: carryoverFloorUserId
         _sessionUser.value = null
+        _myModerationStatus.value = null
         carryoverFloorUserId = ""
         careerRpCarryoverFloor = 0
         seasonalRpCarryoverFloor = 0
@@ -627,6 +639,127 @@ class ArenaXRepository(
         } catch (e: Throwable) {
             Log.w("ArenaX_Auth", "Failed to clear local logged-in users: ${e.message}")
         }
+    }
+
+    suspend fun refreshMyModerationStatus(force: Boolean = false): Result<ModerationStatusDto> {
+        val activeUser = dao.getCurrentUserOnce() ?: _sessionUser.value
+        if (activeUser == null) {
+            _myModerationStatus.value = null
+            return Result.success(ModerationStatusDto.active(""))
+        }
+        if (!force && !runCatching { remote.hasActiveSession() }.getOrDefault(false)) {
+            val current = _myModerationStatus.value
+            if (current != null && !current.isPermanentBan) {
+                val exp = current.expiresAtMillis
+                if (exp != null && exp <= System.currentTimeMillis()) {
+                    val clean = ModerationStatusDto.active(activeUser.id)
+                    _myModerationStatus.value = clean
+                    return Result.success(clean)
+                }
+            }
+            return Result.success(current ?: ModerationStatusDto.active(activeUser.id))
+        }
+        val res = remote.fetchMyModerationStatus()
+        if (res.isSuccess) {
+            val status = res.getOrThrow().let { s ->
+                if (!s.isCurrentlyRestricted()) ModerationStatusDto.active(activeUser.id) else s
+            }
+            _myModerationStatus.value = status
+            return Result.success(status)
+        }
+        // Preserve active restriction if network fails unless temporary ban has already expired
+        val existing = _myModerationStatus.value
+        if (existing != null && !existing.isPermanentBan) {
+            val exp = existing.expiresAtMillis
+            if (exp != null && exp <= System.currentTimeMillis()) {
+                _myModerationStatus.value = ModerationStatusDto.active(activeUser.id)
+            }
+        }
+        return Result.failure(res.exceptionOrNull() ?: Exception("Failed to check account moderation status."))
+    }
+
+    private suspend fun ensureCurrentUserNotRestricted(actionLabel: String): Result<Unit> {
+        val activeUser = dao.getCurrentUserOnce() ?: _sessionUser.value
+            ?: return Result.success(Unit)
+        val cached = _myModerationStatus.value
+        if (cached == null || cached.isCurrentlyRestricted()) {
+            runCatching { refreshMyModerationStatus(force = true) }
+        }
+        val effective = _myModerationStatus.value ?: return Result.success(Unit)
+        if (!effective.isCurrentlyRestricted()) {
+            return Result.success(Unit)
+        }
+        val reasonPart = effective.reason.takeIf { it.isNotBlank() }?.let { " Reason: $it" }.orEmpty()
+        val msg = if (effective.isPermanentBan) {
+            "Your account (${activeUser.freeFireIgn.ifBlank { activeUser.username }}) is permanently banned and cannot $actionLabel.$reasonPart"
+        } else {
+            "Your account is temporarily suspended and cannot $actionLabel.$reasonPart"
+        }
+        return Result.failure(Exception(msg))
+    }
+
+    suspend fun adminSearchUsersForModeration(query: String): Result<List<UserEntity>> {
+        val currentUser = dao.getCurrentUserOnce() ?: _sessionUser.value
+        if (!isAuthorizedAdmin(currentUser)) {
+            return Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
+        }
+        val res = remote.adminSearchUsersForModeration(query)
+        if (res.isFailure) {
+            return Result.failure(res.exceptionOrNull() ?: Exception("Failed to search players."))
+        }
+        val remoteEntities = res.getOrThrow().map { dto ->
+            dto.toEntity(isLoggedIn = dto.id.equals(currentUser?.id, ignoreCase = true))
+        }
+        val q = query.trim().removePrefix("@").trim()
+        val filtered = remoteEntities
+            .distinctBy { it.id }
+            .filter { u ->
+                q.isBlank() ||
+                    u.id.contains(q, ignoreCase = true) ||
+                    u.freeFireIgn.contains(q, ignoreCase = true) ||
+                    u.username.contains(q, ignoreCase = true) ||
+                    u.freeFireUid.contains(q, ignoreCase = true) ||
+                    u.email.contains(q, ignoreCase = true) ||
+                    u.fullName.contains(q, ignoreCase = true)
+            }
+        return Result.success(filtered)
+    }
+
+    suspend fun adminGetUserModerationHistory(targetUserId: String): Result<List<ModerationActionRecordDto>> {
+        val currentUser = dao.getCurrentUserOnce() ?: _sessionUser.value
+        if (!isAuthorizedAdmin(currentUser)) {
+            return Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
+        }
+        return remote.listUserModerationActions(targetUserId)
+    }
+
+    suspend fun adminExecuteUserModeration(
+        targetUserId: String,
+        actionType: ModerationActionType,
+        reason: String,
+        durationHours: Int? = null
+    ): Result<ModerationStatusDto> {
+        val currentUser = dao.getCurrentUserOnce() ?: _sessionUser.value
+        if (!isAuthorizedAdmin(currentUser)) {
+            return Result.failure(Exception(RevoraErrorHandler.MSG_UNAUTHORIZED))
+        }
+        val cleanTargetId = targetUserId.trim()
+        if (currentUser != null && cleanTargetId.equals(currentUser.id, ignoreCase = true)) {
+            return Result.failure(Exception("Administrators cannot ban or moderate their own account."))
+        }
+        val cleanReason = reason.trim()
+        if (cleanReason.length < 3) {
+            return Result.failure(Exception("Please enter a valid moderation reason (at least 3 characters)."))
+        }
+        if (actionType == ModerationActionType.BAN_TEMPORARY && (durationHours == null || durationHours <= 0)) {
+            return Result.failure(Exception("Temporary ban duration must be at least 1 hour."))
+        }
+        return remote.moderateUserViaEdgeFunction(
+            targetUserId = cleanTargetId,
+            actionType = actionType,
+            reason = cleanReason,
+            durationHours = durationHours
+        )
     }
 
     suspend fun restoreSession() {
@@ -679,6 +812,7 @@ class ArenaXRepository(
             }
             _pendingGoogleRegistration.value = null
             cacheAuthenticatedUserSafely(userEntity)
+            runCatching { refreshMyModerationStatus(force = true) }
             _isStartupInitializing.value = false
             startRealtimeSyncIfAuthenticated(userEntity.id)
             runCatching { syncUserData(userEntity.id) }
@@ -709,6 +843,7 @@ class ArenaXRepository(
                     rawEntity
                 }
                 cacheAuthenticatedUserSafely(userEntity)
+                runCatching { refreshMyModerationStatus(force = true) }
                 startRealtimeSyncIfAuthenticated(userEntity.id)
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -766,6 +901,7 @@ class ArenaXRepository(
                     rawEntity
                 }
                 cacheAuthenticatedUserSafely(userEntity)
+                runCatching { refreshMyModerationStatus(force = true) }
                 startRealtimeSyncIfAuthenticated(userEntity.id)
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -815,6 +951,7 @@ class ArenaXRepository(
                             rawEntity
                         }
                         cacheAuthenticatedUserSafely(userEntity)
+                        runCatching { refreshMyModerationStatus(force = true) }
                         startRealtimeSyncIfAuthenticated(userEntity.id)
                         CoroutineScope(Dispatchers.IO).launch {
                             try {
@@ -883,6 +1020,7 @@ class ArenaXRepository(
                     rawEntity
                 }
                 cacheAuthenticatedUserSafely(userEntity)
+                runCatching { refreshMyModerationStatus(force = true) }
                 startRealtimeSyncIfAuthenticated(userEntity.id)
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -935,6 +1073,7 @@ class ArenaXRepository(
                     rawEntity
                 }
                 cacheAuthenticatedUserSafely(userEntity)
+                runCatching { refreshMyModerationStatus(force = true) }
                 startRealtimeSyncIfAuthenticated(userEntity.id)
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -1748,6 +1887,7 @@ class ArenaXRepository(
         teammateList: String,
         paymentMethod: String
     ): Result<RegistrationEntity> {
+        ensureCurrentUserNotRestricted("join tournaments").onFailure { return Result.failure(it) }
         val resolvedTourId = resolveTournamentId(tournamentId)
         val existingReg = dao.getRegistration(resolvedTourId, user.id)
         if (existingReg != null) {
@@ -2079,6 +2219,7 @@ class ArenaXRepository(
         payerUpiId: String = "",
         screenshotUri: String? = null
     ): Result<WalletDepositEntity> {
+        ensureCurrentUserNotRestricted("submit wallet deposits").onFailure { return Result.failure(it) }
         val cleanUtr = utrNumber.trim()
         if (cleanUtr.length < 8) {
             return Result.failure(Exception("Please enter a valid 12-digit UPI reference (UTR) number."))
@@ -2231,6 +2372,7 @@ class ArenaXRepository(
         amountAc: Int,
         receivingUpiId: String
     ): Result<WalletWithdrawalEntity> {
+        ensureCurrentUserNotRestricted("request withdrawals").onFailure { return Result.failure(it) }
         val cleanUpi = receivingUpiId.trim()
         val idempotencyKey = "idemp_wth_${userId}_${System.currentTimeMillis()}"
         val res = remote.requestWithdrawal(
@@ -2445,6 +2587,7 @@ class ArenaXRepository(
         amountAc: Int,
         reason: String
     ): Result<RefundRequestEntity> {
+        ensureCurrentUserNotRestricted("request refunds").onFailure { return Result.failure(it) }
         val res = remote.requestRefund(userId, tournamentId, registrationId, amountAc, reason)
         if (res.isFailure) {
             return Result.failure(res.exceptionOrNull() ?: Exception("Refund request failed."))
@@ -3763,6 +3906,7 @@ class ArenaXRepository(
     }
 
     private suspend fun sendChatMessageEntity(msg: ChatMessageEntity): Result<ChatMessageEntity> {
+        ensureCurrentUserNotRestricted("send messages").onFailure { return Result.failure(it) }
         val remoteRes = remote.sendChatMessage(
             ChatMessageDto(
                 id = msg.id,
@@ -4073,6 +4217,7 @@ class ArenaXRepository(
         title: String,
         description: String
     ): Result<SupportTicketEntity> {
+        ensureCurrentUserNotRestricted("create support tickets").onFailure { return Result.failure(it) }
         val ticketId = UUID.randomUUID().toString()
         val remoteRes = remote.createSupportTicket(
             SupportTicketDto(
@@ -4124,6 +4269,7 @@ class ArenaXRepository(
         leader: UserEntity,
         logoUrl: String = ""
     ): Result<TeamEntity> {
+        ensureCurrentUserNotRestricted("create squads").onFailure { return Result.failure(it) }
         val cleanName = name.trim()
         val cleanTag = tag.trim().ifBlank { "RV" }
         if (cleanName.isBlank()) {
@@ -6200,7 +6346,10 @@ class ArenaXRepository(
                 _rankedSeasons.value = normalized
                 _activeSeason.value = normalized.firstOrNull { it.isCurrentlyActive } ?: com.example.util.RankedSeasonDto()
             }
-            .onFailure { anyRemoteFailure = true }
+            .onFailure { err ->
+                Log.w(tag, "syncRankedAndMissionsData fetchRankedSeasons failed: ${err.message}")
+                anyRemoteFailure = true
+            }
 
         remote.fetchRankTierConfigs()
             .onSuccess { list ->
@@ -6208,7 +6357,10 @@ class ArenaXRepository(
                     _rankTierConfigs.value = list
                 }
             }
-            .onFailure { anyRemoteFailure = true }
+            .onFailure { err ->
+                Log.w(tag, "syncRankedAndMissionsData fetchRankTierConfigs failed: ${err.message}")
+                anyRemoteFailure = true
+            }
 
         remote.fetchMissions()
             .onSuccess { list ->
@@ -6218,7 +6370,10 @@ class ArenaXRepository(
                     _missions.value = emptyList()
                 }
             }
-            .onFailure { anyRemoteFailure = true }
+            .onFailure { err ->
+                Log.w(tag, "syncRankedAndMissionsData fetchMissions failed: ${err.message}")
+                anyRemoteFailure = true
+            }
 
         val currentUser = dao.getCurrentUserOnce() ?: _sessionUser.value
         var authoritativeOwnProfile: com.example.util.PlayerRankedProfileDto? = null
@@ -6231,7 +6386,10 @@ class ArenaXRepository(
                     _playerMissionProgress.value = progList.associateBy { it.missionId }
                     _claimedMissionIds.value = progList.filter { it.isClaimed }.map { it.missionId }.toSet()
                 }
-                .onFailure { anyRemoteFailure = true }
+                .onFailure { err ->
+                    Log.w(tag, "syncRankedAndMissionsData fetchPlayerMissionProgress failed: ${err.message}")
+                    anyRemoteFailure = true
+                }
 
             remote.fetchPlayerSeasonHistory(currentUser.id)
                 .onSuccess { histList ->
@@ -6417,6 +6575,7 @@ class ArenaXRepository(
     }
 
     suspend fun claimMissionReward(missionId: String): Result<Int> {
+        ensureCurrentUserNotRestricted("claim mission rewards").onFailure { return Result.failure(it) }
         val cleanId = missionId.trim()
         if (cleanId.isBlank()) {
             return Result.failure(Exception("Invalid mission ID."))
@@ -6519,6 +6678,28 @@ class ArenaXRepository(
             java.util.UUID.randomUUID().toString()
         }
         val normalizedInput = season.copy(id = validUuidId).normalizedForCompatibility()
+        val existingActive = _activeSeason.value
+        val activatingDifferentSeason = (normalizedInput.status.equals("ACTIVE", ignoreCase = true) || normalizedInput.isCurrentlyActive) &&
+            existingActive.id.isNotBlank() &&
+            existingActive.isCurrentlyActive &&
+            !existingActive.id.equals(validUuidId, ignoreCase = true)
+
+        if (activatingDifferentSeason) {
+            val staged = normalizedInput.copy(status = "SCHEDULED", isActive = false).normalizedForCompatibility()
+            val saveStaged = remote.upsertRankedSeason(staged)
+            if (saveStaged.isFailure) {
+                return Result.failure(saveStaged.exceptionOrNull() ?: Exception("Failed to save ranked season to Supabase."))
+            }
+            val stagedSaved = saveStaged.getOrThrow().normalizedForCompatibility()
+            val transitionRes = transitionToRankedSeason(stagedSaved.id)
+            if (transitionRes.isFailure) {
+                return Result.failure(transitionRes.exceptionOrNull() ?: Exception("Failed to activate ranked season."))
+            }
+            val activeNow = _activeSeason.value.takeIf { it.id.equals(stagedSaved.id, ignoreCase = true) }
+                ?: stagedSaved.copy(status = "ACTIVE", isActive = true).normalizedForCompatibility()
+            return Result.success(activeNow)
+        }
+
         val remoteRes = remote.upsertRankedSeason(normalizedInput)
         if (remoteRes.isFailure) {
             return Result.failure(remoteRes.exceptionOrNull() ?: Exception("Failed to save ranked season to Supabase."))
@@ -6868,6 +7049,7 @@ class ArenaXRepository(
             return
         }
         syncMissedEventsOnReconnect(force = forceSync)
+        runCatching { refreshMyModerationStatus(force = true) }
     }
 
     suspend fun syncMissedEventsOnReconnect(force: Boolean = false) {

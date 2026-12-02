@@ -38,6 +38,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -512,6 +513,61 @@ fun AuthScreen(viewModel: ArenaXViewModel) {
                                     letterSpacing = 1.sp
                                 )
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = appColors.divider
+                            )
+                            Text(
+                                text = "OR",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.textTertiary
+                                )
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = appColors.divider
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                Log.d("ArenaX_Auth", "Continue with Google (Login tab) clicked in AuthScreen")
+                                viewModel.startGoogleRegistration(context)
+                            },
+                            enabled = !isAuthLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, appColors.border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = appColors.cardElevated,
+                                contentColor = appColors.textPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("btn_google_login")
+                        ) {
+                            GoogleGLogoBadge(modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.auth_continue_with_google),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.textPrimary
+                                )
+                            )
                         }
                     }
                 }

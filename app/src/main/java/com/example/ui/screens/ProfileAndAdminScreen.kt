@@ -1261,7 +1261,7 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Revora v1.2.3",
+                                    text = "Revora v${com.example.BuildConfig.VERSION_NAME}",
                                     color = appColors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
@@ -1275,7 +1275,7 @@ fun ProfileAndAdminScreen(viewModel: ArenaXViewModel) {
                                     .padding(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "v1.2.3 STABLE",
+                                    text = "v${com.example.BuildConfig.VERSION_NAME} STABLE",
                                     color = appColors.primaryAction,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Black

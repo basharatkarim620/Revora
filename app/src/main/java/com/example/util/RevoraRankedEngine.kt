@@ -459,7 +459,7 @@ data class MissionDto(
     @SerialName("reward_badge_code") val rewardBadgeCode: String = "",
     @SerialName("reward_badge_image_url") val rewardBadgeImageUrl: String = "",
     @SerialName("status") val status: String = "PUBLISHED", // DRAFT, SCHEDULED, PUBLISHED, PAUSED, ARCHIVED
-    @SerialName("publish_at") val publishAt: String = "",
+    @SerialName("publish_at") val publishAt: String? = null,
     @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("season_id") val seasonId: String? = null,
     @SerialName("created_by") val createdBy: String? = null,
@@ -773,33 +773,13 @@ object RevoraRankedEngine {
         )
     )
 
-    private fun normalizeAndSortTierConfigs(configs: List<RankTierConfigDto>): List<RankTierConfigDto> {
+    internal fun normalizeAndSortTierConfigs(configs: List<RankTierConfigDto>): List<RankTierConfigDto> {
         val base = configs.ifEmpty { DEFAULT_TIER_CONFIGS }
-        val defaultsByRankDiv = DEFAULT_TIER_CONFIGS.associateBy {
-            val divKey = if (it.tierEnum.hasDivisions) it.division.trim().uppercase() else ""
-            "${it.tierEnum.name}_$divKey"
-        }
         return base.map { cfg ->
-            val divKey = if (cfg.tierEnum.hasDivisions) cfg.division.trim().uppercase() else ""
-            val fallback = defaultsByRankDiv["${cfg.tierEnum.name}_$divKey"]
-            if (fallback != null && cfg.displayOrder != null) {
-                cfg.copy(
-                    tierKey = cfg.effectiveTierKey,
-                    sortOrder = cfg.effectiveSortOrder,
-                    participationRpBonus = fallback.participationRpBonus,
-                    winRpBonus = fallback.winRpBonus,
-                    top10RpBonus = fallback.top10RpBonus,
-                    perKillRpBonus = fallback.perKillRpBonus,
-                    maxKillRpCap = fallback.maxKillRpCap,
-                    allowDemotion = fallback.allowDemotion,
-                    demotionLossRp = fallback.demotionLossRp
-                )
-            } else {
-                cfg.copy(
-                    tierKey = cfg.effectiveTierKey,
-                    sortOrder = cfg.effectiveSortOrder
-                )
-            }
+            cfg.copy(
+                tierKey = cfg.effectiveTierKey,
+                sortOrder = cfg.effectiveSortOrder
+            )
         }.sortedWith(compareBy<RankTierConfigDto> { it.effectiveSortOrder }.thenBy { it.minRp })
     }
 

@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -17,8 +18,8 @@ android {
     applicationId = "com.aistudio.revora.tqrvsm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 13
-    versionName = "1.2.4"
+    versionCode = 14
+    versionName = "1.2.5"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -27,11 +28,47 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      val keystorePropertiesFile = rootProject.file("keystore.properties")
+      if (keystorePropertiesFile.exists()) {
+        val localProps = Properties().apply {
+          keystorePropertiesFile.inputStream().use { load(it) }
+        }
+        val rawStoreFile = localProps.getProperty("storeFile")?.trim().orEmpty()
+        val rawKeyAlias = localProps.getProperty("keyAlias")?.trim().orEmpty()
+        val rawStorePassword = localProps.getProperty("storePassword")?.trim().orEmpty()
+        val rawKeyPassword = localProps.getProperty("keyPassword")?.trim().orEmpty()
+
+        fun isPlaceholder(value: String): Boolean =
+          value.isBlank() || value.startsWith("YOUR_") || value == "CHANGE_ME"
+
+        val hasStorePass = !isPlaceholder(rawStorePassword)
+        val hasKeyPass = !isPlaceholder(rawKeyPassword)
+        if (hasStorePass xor hasKeyPass) {
+          throw org.gradle.api.GradleException(
+            "Incomplete keystore.properties: both storePassword and keyPassword must be set."
+          )
+        }
+
+        val resolvedStorePath = if (isPlaceholder(rawStoreFile)) {
+          "C:/RevoraSigning/revora-release.jks"
+        } else {
+          rawStoreFile
+        }
+        val resolvedAlias = if (isPlaceholder(rawKeyAlias)) "revora" else rawKeyAlias
+
+        storeFile = file(resolvedStorePath)
+        keyAlias = resolvedAlias
+        if (hasStorePass && hasKeyPass) {
+          storePassword = rawStorePassword
+          keyPassword = rawKeyPassword
+        }
+      } else {
+        val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+        storeFile = file(keystorePath)
+        storePassword = System.getenv("STORE_PASSWORD")
+        keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "upload"
+        keyPassword = System.getenv("KEY_PASSWORD")
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -44,7 +81,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -85,6 +123,10 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("STORE_PASSWORD")
+  ignoreList.add("KEY_PASSWORD")
+  ignoreList.add("KEY_ALIAS")
+  ignoreList.add("KEYSTORE_PATH")
 }
 
 androidComponents {
@@ -279,35 +321,27 @@ dependencies {
   "ksp"(libs.moshi.kotlin.codegen)
 }
 
-tasks.register("exportRevoraV124Apk") {
+tasks.register("exportRevoraReleaseArtifacts") {
   val releaseApkFile = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
-  val debugApkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+  val releaseAabFile = layout.buildDirectory.file("outputs/bundle/release/app-release.aab")
   val rootDirFile = rootProject.layout.projectDirectory.asFile
   doLast {
     val releaseApk = releaseApkFile.get().asFile
-    val debugApk = debugApkFile.get().asFile
+    val releaseAab = releaseAabFile.get().asFile
     val appVersionsDir = File(rootDirFile, "App versions")
     appVersionsDir.mkdirs()
 
     if (releaseApk.exists()) {
-      releaseApk.copyTo(File(rootDirFile, "Revora-v1.2.4.apk"), overwrite = true)
-      releaseApk.copyTo(File(appVersionsDir, "Revora-v1.2.4.apk"), overwrite = true)
-    } else if (debugApk.exists()) {
-      debugApk.copyTo(File(rootDirFile, "Revora-v1.2.4.apk"), overwrite = true)
-      debugApk.copyTo(File(appVersionsDir, "Revora-v1.2.4.apk"), overwrite = true)
+      releaseApk.copyTo(File(appVersionsDir, "Revora-v1.2.5-release.apk"), overwrite = true)
     }
-
-    if (debugApk.exists()) {
-      val buildOutputsDir = File(rootDirFile, ".build-outputs")
-      if (buildOutputsDir.exists()) {
-        debugApk.copyTo(File(buildOutputsDir, "app-debug.apk"), overwrite = true)
-      }
+    if (releaseAab.exists()) {
+      releaseAab.copyTo(File(appVersionsDir, "Revora-v1.2.5-release.aab"), overwrite = true)
     }
   }
 }
 
-tasks.matching { it.name == "assembleRelease" || it.name == "assembleDebug" }.configureEach {
-  finalizedBy("exportRevoraV124Apk")
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+  finalizedBy("exportRevoraReleaseArtifacts")
 }
 
 

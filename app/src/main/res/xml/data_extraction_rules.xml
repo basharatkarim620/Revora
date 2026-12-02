@@ -8,10 +8,12 @@
         <exclude domain="database" path="arenax_database.db" />
         <exclude domain="database" path="arenax_database.db-wal" />
         <exclude domain="database" path="arenax_database.db-shm" />
+        <exclude domain="sharedpref" path="arenax_supabase_session.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="arenax_database.db" />
         <exclude domain="database" path="arenax_database.db-wal" />
         <exclude domain="database" path="arenax_database.db-shm" />
+        <exclude domain="sharedpref" path="arenax_supabase_session.xml" />
     </device-transfer>
 </data-extraction-rules>

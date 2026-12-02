@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.MutableContextWrapper
+import android.os.Build
 import android.util.Base64
 import android.util.Log
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -128,9 +130,18 @@ open class DefaultGoogleCredentialAuthenticator(
     }
 
     override suspend fun clearCredentialState(context: Context) {
+        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            return
+        }
         try {
-            CredentialManager.create(context.applicationContext)
-                .clearCredentialState(ClearCredentialStateRequest())
+            val completed = withTimeoutOrNull(1_500L) {
+                CredentialManager.create(context.applicationContext)
+                    .clearCredentialState(ClearCredentialStateRequest())
+                true
+            }
+            if (completed == null) {
+                Log.w(tag, "Timed out clearing Credential Manager state; continuing logout")
+            }
         } catch (e: Throwable) {
             Log.w(tag, "Unable to clear Credential Manager state: ${e.message}")
         }

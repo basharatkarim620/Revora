@@ -12,10 +12,46 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve line numbers and generic signatures (required for kotlinx.serialization & stack traces)
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+-renamesourcefileattribute SourceFile
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Kotlinx Serialization (used across Supabase Postgrest, Auth, Realtime, Storage & DTOs)
+-keepclassmembers class kotlinx.serialization.json.** { *; }
+-keepattributes kotlinx.serialization.Serializable
+-keep,includedescriptorclasses class com.example.data.remote.dto.**$$serializer { *; }
+-keep,includedescriptorclasses class com.example.util.**$$serializer { *; }
+-keep,includedescriptorclasses class com.example.data.remote.storage.**$$serializer { *; }
+-keepclassmembers class * {
+    @kotlinx.serialization.Serializable <fields>;
+}
+-keep @kotlinx.serialization.Serializable class com.example.** { *; }
+-keepclassmembers class com.example.data.remote.dto.** {
+    *** Companion;
+}
+-keepclassmembers class com.example.util.** {
+    *** Companion;
+}
+-keepclassmembers class com.example.data.remote.storage.** {
+    *** Companion;
+}
+
+# Room Database & Entities
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class com.example.data.local.** { *; }
+
+# Credential Manager & Google Identity
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# Firebase Messaging Service
+-keep class com.example.service.RevoraFirebaseMessagingService { *; }
+
+# Ktor / OkHttp / SLF4J optional logging suppressions
+-dontwarn org.slf4j.**
+-dontwarn io.ktor.**
+-dontwarn okhttp3.**
+-dontwarn kotlinx.atomicfu.**
+-dontwarn javax.naming.**
+-dontwarn java.lang.instrument.**
+

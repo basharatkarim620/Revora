@@ -29,6 +29,9 @@ import com.example.data.remote.dto.ChampionshipStageDto
 import com.example.data.remote.dto.ChampionshipStandingDto
 import com.example.data.remote.dto.FriendRequestDto
 import com.example.data.remote.dto.MatchModeConfigDto
+import com.example.data.remote.dto.ModerationActionRecordDto
+import com.example.data.remote.dto.ModerationActionType
+import com.example.data.remote.dto.ModerationStatusDto
 import com.example.data.remote.dto.PlayerAvailabilityPostDto
 import com.example.data.remote.dto.SquadRecruitmentPostDto
 import com.example.data.remote.dto.TeamInvitationDto
@@ -142,6 +145,19 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
     val playerMissionProgress: StateFlow<Map<String, com.example.util.PlayerMissionProgressDto>> = repository.playerMissionProgress
     val claimedMissionIds: StateFlow<Set<String>> = repository.claimedMissionIds
     val isRankedOfflineFallback: StateFlow<Boolean> = repository.isRankedOfflineFallback
+
+    // User Moderation State (Client Enforcement + Admin Panel)
+    val myModerationStatus: StateFlow<ModerationStatusDto?> = repository.myModerationStatus
+    private val _moderationSearchResults = MutableStateFlow<List<UserEntity>>(emptyList())
+    val moderationSearchResults: StateFlow<List<UserEntity>> = _moderationSearchResults.asStateFlow()
+    private val _selectedModerationUser = MutableStateFlow<UserEntity?>(null)
+    val selectedModerationUser: StateFlow<UserEntity?> = _selectedModerationUser.asStateFlow()
+    private val _selectedUserModerationHistory = MutableStateFlow<List<ModerationActionRecordDto>>(emptyList())
+    val selectedUserModerationHistory: StateFlow<List<ModerationActionRecordDto>> = _selectedUserModerationHistory.asStateFlow()
+    private val _isModerationLoading = MutableStateFlow(false)
+    val isModerationLoading: StateFlow<Boolean> = _isModerationLoading.asStateFlow()
+    private val _moderationError = MutableStateFlow<String?>(null)
+    val moderationError: StateFlow<String?> = _moderationError.asStateFlow()
 
     val missionsWithProgress: StateFlow<List<Pair<com.example.util.MissionDto, com.example.util.PlayerMissionProgressDto>>> = combine(
         currentPlayerRankedProfile,
@@ -951,6 +967,10 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
             tournamentForRoomAccess.value = null
             selectedTournamentForDetail.value = null
             tournamentToJoin.value = null
+            _moderationSearchResults.value = emptyList()
+            _selectedModerationUser.value = null
+            _selectedUserModerationHistory.value = emptyList()
+            _moderationError.value = null
             tabBackStack.clear()
             _selectedTab.value = 0
             repository.logout(context)
@@ -3769,6 +3789,34 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
         }
     }
 
+    fun activateRankedSeason(season: com.example.util.RankedSeasonDto) {
+        viewModelScope.launch {
+            val existingMatch = rankedSeasons.value.firstOrNull {
+                com.example.util.TournamentUtils.isValidUuid(season.id) && it.id.equals(season.id, ignoreCase = true)
+            }
+            val seasonIdToActivate = if (existingMatch != null) {
+                existingMatch.id
+            } else {
+                val savedRes = repository.upsertRankedSeason(season.copy(status = "SCHEDULED", isActive = false))
+                if (savedRes.isFailure) {
+                    postNotification(savedRes.exceptionOrNull()?.message ?: "Failed to save season before activating.")
+                    return@launch
+                }
+                savedRes.getOrThrow().id
+            }
+            val transRes = repository.transitionToRankedSeason(seasonIdToActivate)
+            if (transRes.isSuccess) {
+                val payload = transRes.getOrNull()
+                postNotification(
+                    payload?.message?.takeIf { it.isNotBlank() }
+                        ?: "Activated ${season.effectiveName} (Career Rank preserved)."
+                )
+            } else {
+                postNotification(transRes.exceptionOrNull()?.message ?: "Failed to activate ranked season.")
+            }
+        }
+    }
+
     fun closeSeasonAndStartNext(
         closingSeason: com.example.util.RankedSeasonDto,
         nextSeason: com.example.util.RankedSeasonDto
@@ -3779,6 +3827,97 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
                 postNotification("Closed ${closingSeason.effectiveName} & activated ${nextSeason.effectiveName} (Career Rank preserved).")
             } else {
                 postNotification(res.exceptionOrNull()?.message ?: "Failed to transition season.")
+            }
+        }
+    }
+
+    fun refreshMyModerationStatus(
+        force: Boolean = true,
+        onDone: (ModerationStatusDto?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val res = repository.refreshMyModerationStatus(force = force)
+            onDone(res.getOrNull())
+        }
+    }
+
+    fun searchUsersForModeration(query: String) {
+        viewModelScope.launch {
+            _isModerationLoading.value = true
+            _moderationError.value = null
+            try {
+                val res = repository.adminSearchUsersForModeration(query)
+                if (res.isSuccess) {
+                    _moderationSearchResults.value = res.getOrDefault(emptyList())
+                } else {
+                    _moderationError.value = res.exceptionOrNull()?.message ?: "Failed to search players."
+                }
+            } finally {
+                _isModerationLoading.value = false
+            }
+        }
+    }
+
+    fun selectModerationUser(user: UserEntity?) {
+        _selectedModerationUser.value = user
+        _moderationError.value = null
+        if (user == null) {
+            _selectedUserModerationHistory.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            _isModerationLoading.value = true
+            try {
+                val histRes = repository.adminGetUserModerationHistory(user.id)
+                if (histRes.isSuccess) {
+                    _selectedUserModerationHistory.value = histRes.getOrDefault(emptyList())
+                } else {
+                    _selectedUserModerationHistory.value = emptyList()
+                    _moderationError.value = histRes.exceptionOrNull()?.message
+                }
+            } finally {
+                _isModerationLoading.value = false
+            }
+        }
+    }
+
+    fun executeUserModeration(
+        targetUserId: String,
+        actionType: ModerationActionType,
+        reason: String,
+        durationHours: Int? = null,
+        onDone: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            _isModerationLoading.value = true
+            _moderationError.value = null
+            try {
+                val res = repository.adminExecuteUserModeration(
+                    targetUserId = targetUserId,
+                    actionType = actionType,
+                    reason = reason,
+                    durationHours = durationHours
+                )
+                if (res.isSuccess) {
+                    val histRes = repository.adminGetUserModerationHistory(targetUserId)
+                    if (histRes.isSuccess) {
+                        _selectedUserModerationHistory.value = histRes.getOrDefault(emptyList())
+                    }
+                    val msg = when (actionType) {
+                        ModerationActionType.BAN_TEMPORARY -> "Temporary ban applied (${durationHours ?: 0}h)."
+                        ModerationActionType.BAN_PERMANENT -> "Permanent ban applied."
+                        ModerationActionType.UNBAN -> "Account unbanned and access restored."
+                    }
+                    postNotification(msg)
+                    onDone(true, msg)
+                } else {
+                    val err = res.exceptionOrNull()?.message ?: "Moderation action failed."
+                    _moderationError.value = err
+                    postNotification(err)
+                    onDone(false, err)
+                }
+            } finally {
+                _isModerationLoading.value = false
             }
         }
     }

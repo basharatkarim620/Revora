@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -164,6 +165,7 @@ enum class ControlCenterSection(val key: String, val title: String, val subtitle
     SUPPORT("SUPPORT", "Community & Support", "Player support tickets & squad moderation", true),
     CONFIG("CONFIG", "Configuration", "Match modes, social links & platform preferences", true),
     RANKED("RANKED", "Rank & Seasons", "Ranked seasons, RP thresholds & interactive missions", true),
+    MODERATION("MODERATION", "User Moderation", "Temporary bans, permanent bans, unbans & audit logs", true),
     AUDIT("AUDIT", "Activity & Audit Logs", "Financial, tournament & administrative activity log", true)
 }
 
@@ -215,6 +217,7 @@ fun ControlCenterScreen(
                 "SUPPORT" -> if (isAdmin) ControlCenterSection.SUPPORT else ControlCenterSection.OVERVIEW
                 "CONFIG" -> if (isAdmin) ControlCenterSection.CONFIG else ControlCenterSection.OVERVIEW
                 "RANKED", "SEASONS", "MISSIONS" -> if (isAdmin) ControlCenterSection.RANKED else ControlCenterSection.OVERVIEW
+                "MODERATION", "BANS", "USERS" -> if (isAdmin) ControlCenterSection.MODERATION else ControlCenterSection.OVERVIEW
                 "AUDIT" -> if (isAdmin) ControlCenterSection.AUDIT else ControlCenterSection.OVERVIEW
                 else -> ControlCenterSection.OVERVIEW
             }
@@ -594,6 +597,7 @@ fun ControlCenterScreen(
                         val rankedSeasons by viewModel.rankedSeasons.collectAsState()
                         val rankTierConfigs by viewModel.rankTierConfigs.collectAsState()
                         val missions by viewModel.missions.collectAsState()
+                        val isTransitioningSeason by viewModel.isTransitioningSeason.collectAsState()
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -612,10 +616,21 @@ fun ControlCenterScreen(
                                         viewModel.closeSeasonAndStartNext(closedId, nextSeason)
                                     },
                                     onSaveTierConfig = { viewModel.upsertRankTierConfig(it) },
-                                    onSaveMission = { viewModel.upsertMission(it) }
+                                    onSaveMission = { viewModel.upsertMission(it) },
+                                    isTransitioningSeason = isTransitioningSeason,
+                                    onActivateSeason = { viewModel.activateRankedSeason(it) }
                                 )
                             }
                         }
+                    }
+                }
+
+                ControlCenterSection.MODERATION -> {
+                    if (isAdmin) {
+                        AdminModerationSection(
+                            currentAdmin = user,
+                            viewModel = viewModel
+                        )
                     }
                 }
 
@@ -891,6 +906,7 @@ private fun ControlCenterOverviewSection(
                 ControlCenterSection.CONTENT -> Icons.Default.Campaign
                 ControlCenterSection.SUPPORT -> Icons.Default.SupportAgent
                 ControlCenterSection.CONFIG -> Icons.Default.Settings
+                ControlCenterSection.MODERATION -> Icons.Default.Block
                 ControlCenterSection.AUDIT -> Icons.Default.History
                 else -> Icons.Default.VerifiedUser
             }
@@ -3126,6 +3142,7 @@ private fun ConfigurationSectionView(
             val rankedSeasons by viewModel.rankedSeasons.collectAsState()
             val rankTierConfigs by viewModel.rankTierConfigs.collectAsState()
             val missions by viewModel.missions.collectAsState()
+            val isTransitioningSeason by viewModel.isTransitioningSeason.collectAsState()
             com.example.ui.components.AdminRankAndSeasonSection(
                 activeSeason = activeSeason,
                 seasons = rankedSeasons,
@@ -3136,7 +3153,9 @@ private fun ConfigurationSectionView(
                     viewModel.closeSeasonAndStartNext(closedId, nextSeason)
                 },
                 onSaveTierConfig = { viewModel.upsertRankTierConfig(it) },
-                onSaveMission = { viewModel.upsertMission(it) }
+                onSaveMission = { viewModel.upsertMission(it) },
+                isTransitioningSeason = isTransitioningSeason,
+                onActivateSeason = { viewModel.activateRankedSeason(it) }
             )
         }
 

@@ -1579,7 +1579,9 @@ fun AdminRankAndSeasonSection(
     onSaveSeason: (RankedSeasonDto) -> Unit,
     onCloseSeasonAndStartNext: (RankedSeasonDto, RankedSeasonDto) -> Unit,
     onSaveTierConfig: (RankTierConfigDto) -> Unit,
-    onSaveMission: (MissionDto) -> Unit
+    onSaveMission: (MissionDto) -> Unit,
+    isTransitioningSeason: Boolean = false,
+    onActivateSeason: (RankedSeasonDto) -> Unit = {}
 ) {
     val appColors = LocalAppColors.current
 
@@ -1591,6 +1593,7 @@ fun AdminRankAndSeasonSection(
     var seasonStart by remember(activeSeason) { mutableStateOf(activeSeason.effectiveStartDate) }
     var seasonEnd by remember(activeSeason) { mutableStateOf(activeSeason.effectiveEndDate) }
     var seasonStatus by remember(activeSeason) { mutableStateOf(activeSeason.effectiveStatus) }
+    var pendingTransitionSeason by remember { mutableStateOf<Pair<RankedSeasonDto, Boolean>?>(null) } // Pair(targetSeason, isCloseAndNext)
 
     // 2. Interactive Rank-Tier Config Editor State
     var editingTierConfig by remember { mutableStateOf<RankTierConfigDto?>(null) }
@@ -1612,6 +1615,54 @@ fun AdminRankAndSeasonSection(
     var missionStatus by remember { mutableStateOf("PUBLISHED") }
     var missionPublishAt by remember { mutableStateOf("") }
     var missionExpiresAt by remember { mutableStateOf("") }
+
+    pendingTransitionSeason?.let { (targetSeason, isCloseAndNext) ->
+        AlertDialog(
+            onDismissRequest = { if (!isTransitioningSeason) pendingTransitionSeason = null },
+            title = {
+                Text(
+                    text = if (isCloseAndNext) "Close Season & Start Next?" else "Publish & Activate Season?",
+                    fontWeight = FontWeight.Black,
+                    color = appColors.textPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = "Activating '${targetSeason.effectiveName}' (#${targetSeason.effectiveSeasonNumber}) will archive '${activeSeason.effectiveName}' standings, reset ONLY players' Seasonal RP to 0, and preserve Career RP and lifetime match stats.",
+                    color = appColors.textSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingTransitionSeason = null
+                        if (isCloseAndNext) {
+                            onCloseSeasonAndStartNext(
+                                activeSeason.copy(status = "CLOSED", isActive = false),
+                                targetSeason
+                            )
+                        } else {
+                            onActivateSeason(targetSeason)
+                        }
+                    },
+                    enabled = !isTransitioningSeason,
+                    colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAction),
+                    modifier = Modifier.testTag("btn_confirm_season_transition")
+                ) {
+                    Text("Confirm Activation", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingTransitionSeason = null },
+                    enabled = !isTransitioningSeason
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1649,14 +1700,23 @@ fun AdminRankAndSeasonSection(
                     TextButton(
                         onClick = {
                             val nextNum = (seasons.maxOfOrNull { it.effectiveSeasonNumber } ?: activeSeason.effectiveSeasonNumber) + 1
+                            val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                                timeZone = java.util.TimeZone.getTimeZone("UTC")
+                            }
+                            val nowMs = System.currentTimeMillis()
+                            val startCandidate = activeSeason.effectiveEndDate.takeIf { it.isNotBlank() }
+                                ?: isoFmt.format(java.util.Date(nowMs))
+                            val startMs = runCatching { java.time.Instant.parse(startCandidate).toEpochMilli() }.getOrNull() ?: nowMs
+                            val endMs = maxOf(startMs, nowMs) + 90L * 24L * 60L * 60L * 1000L
                             editingSeasonId = ""
                             seasonNumberText = nextNum.toString()
                             seasonName = "Season $nextNum: Competitive Ascent"
                             seasonSubtitle = "Official Revora Ranked Season $nextNum"
-                            seasonStart = activeSeason.effectiveEndDate
-                            seasonEnd = "2027-06-30T23:59:59Z"
-                            seasonStatus = "SCHEDULED"
+                            seasonStart = startCandidate
+                            seasonEnd = isoFmt.format(java.util.Date(endMs))
+                            seasonStatus = "DRAFT"
                         },
+                        enabled = !isTransitioningSeason,
                         modifier = Modifier.testTag("btn_prepare_new_season")
                     ) {
                         Text("+ New Season", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1753,62 +1813,119 @@ fun AdminRankAndSeasonSection(
                         )
                     }
                 }
+
+                val builtDraftSeason = remember(
+                    editingSeasonId,
+                    seasonNumberText,
+                    seasonName,
+                    seasonSubtitle,
+                    seasonStart,
+                    seasonEnd,
+                    seasonStatus,
+                    seasons,
+                    activeSeason
+                ) {
+                    val resolvedNum = seasonNumberText.toIntOrNull()?.coerceAtLeast(1) ?: activeSeason.effectiveSeasonNumber
+                    val baseSeason = seasons.firstOrNull { it.id == editingSeasonId } ?: RankedSeasonDto()
+                    baseSeason.copy(
+                        id = editingSeasonId.ifBlank { java.util.UUID.randomUUID().toString() },
+                        seasonNumber = resolvedNum,
+                        name = seasonName.trim().ifBlank { "Season $resolvedNum" },
+                        displayName = seasonName.trim().ifBlank { "Season $resolvedNum" },
+                        subtitle = seasonSubtitle.trim(),
+                        startDate = seasonStart.trim(),
+                        startsAt = seasonStart.trim(),
+                        endDate = seasonEnd.trim(),
+                        endsAt = seasonEnd.trim(),
+                        status = seasonStatus.trim().uppercase(),
+                        isActive = seasonStatus.equals("ACTIVE", ignoreCase = true)
+                    ).normalizedForCompatibility()
+                }
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Button(
-                        onClick = {
-                            val resolvedNum = seasonNumberText.toIntOrNull()?.coerceAtLeast(1) ?: activeSeason.effectiveSeasonNumber
-                            val baseSeason = seasons.firstOrNull { it.id == editingSeasonId } ?: activeSeason
-                            onSaveSeason(
-                                baseSeason.copy(
-                                    id = editingSeasonId,
-                                    seasonNumber = resolvedNum,
-                                    name = seasonName.trim().ifBlank { activeSeason.effectiveName },
-                                    subtitle = seasonSubtitle.trim(),
-                                    startDate = seasonStart.trim(),
-                                    endDate = seasonEnd.trim(),
-                                    status = seasonStatus.trim().uppercase()
-                                ).normalizedForCompatibility()
-                            )
-                        },
+                        onClick = { onSaveSeason(builtDraftSeason) },
+                        enabled = !isTransitioningSeason,
                         colors = ButtonDefaults.buttonColors(containerColor = appColors.primaryAction),
-                        modifier = Modifier.testTag("btn_save_season_config")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_save_season_config")
                     ) {
                         Text(
-                            text = if (editingSeasonId.isBlank()) "Create Season" else "Save Season Config",
+                            text = if (editingSeasonId.isBlank()) "Create Season" else "Save Config",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            val selectedExisting = seasons.firstOrNull {
-                                editingSeasonId.isNotBlank() &&
-                                    it.id.equals(editingSeasonId, ignoreCase = true) &&
-                                    !it.id.equals(activeSeason.id, ignoreCase = true)
-                            } ?: seasons
-                                .filter { !it.isCurrentlyActive && !it.id.equals(activeSeason.id, ignoreCase = true) }
-                                .maxByOrNull { it.effectiveSeasonNumber }
-                            val nextNum = selectedExisting?.effectiveSeasonNumber ?: (activeSeason.effectiveSeasonNumber + 1)
-                            val nextSeason = (selectedExisting ?: RankedSeasonDto(
-                                id = java.util.UUID.randomUUID().toString(),
-                                seasonNumber = nextNum,
-                                name = "Season $nextNum: Competitive Ascent",
-                                subtitle = "Official Revora Ranked Season $nextNum",
-                                startDate = seasonEnd.ifBlank { activeSeason.effectiveEndDate },
-                                endDate = "2027-06-30T23:59:59Z",
-                                status = "SCHEDULED"
-                            )).normalizedForCompatibility()
-                            onCloseSeasonAndStartNext(
-                                activeSeason.copy(status = "CLOSED", isActive = false),
-                                nextSeason
-                            )
-                        },
-                        modifier = Modifier.testTag("btn_close_and_start_next_season")
-                    ) {
-                        Text("Close & Start Next Season", fontSize = 12.sp)
+
+                    val selectedIsNonActive = !builtDraftSeason.id.equals(activeSeason.id, ignoreCase = true) &&
+                        !builtDraftSeason.effectiveStatus.equals("ACTIVE", ignoreCase = true)
+                    if (selectedIsNonActive) {
+                        Button(
+                            onClick = { pendingTransitionSeason = builtDraftSeason to false },
+                            enabled = !isTransitioningSeason,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("btn_publish_activate_season")
+                        ) {
+                            if (isTransitioningSeason) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Publish & Activate", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                val selectedExisting = seasons.firstOrNull {
+                                    editingSeasonId.isNotBlank() &&
+                                        it.id.equals(editingSeasonId, ignoreCase = true) &&
+                                        !it.id.equals(activeSeason.id, ignoreCase = true)
+                                } ?: seasons
+                                    .filter { !it.isCurrentlyActive && !it.id.equals(activeSeason.id, ignoreCase = true) }
+                                    .maxByOrNull { it.effectiveSeasonNumber }
+                                val nextNum = selectedExisting?.effectiveSeasonNumber ?: (activeSeason.effectiveSeasonNumber + 1)
+                                val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                                }
+                                val nowMs = System.currentTimeMillis()
+                                val nextStart = activeSeason.effectiveEndDate.ifBlank { isoFmt.format(java.util.Date(nowMs)) }
+                                val nextStartMs = runCatching { java.time.Instant.parse(nextStart).toEpochMilli() }.getOrNull() ?: nowMs
+                                val nextEnd = isoFmt.format(java.util.Date(maxOf(nextStartMs, nowMs) + 90L * 24L * 60L * 60L * 1000L))
+                                val nextSeason = (selectedExisting ?: RankedSeasonDto(
+                                    id = java.util.UUID.randomUUID().toString(),
+                                    seasonNumber = nextNum,
+                                    name = "Season $nextNum: Competitive Ascent",
+                                    subtitle = "Official Revora Ranked Season $nextNum",
+                                    startDate = nextStart,
+                                    endDate = nextEnd,
+                                    status = "SCHEDULED"
+                                )).normalizedForCompatibility()
+                                pendingTransitionSeason = nextSeason to true
+                            },
+                            enabled = !isTransitioningSeason,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("btn_close_and_start_next_season")
+                        ) {
+                            if (isTransitioningSeason) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = appColors.primaryAction,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Close & Start Next", fontSize = 12.sp)
+                            }
+                        }
                     }
                 }
             }

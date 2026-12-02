@@ -63,6 +63,7 @@ import com.example.ui.components.RevoraLogoMark
 import com.example.ui.components.RoomCredentialsSheet
 import com.example.ui.components.TournamentDetailDialog
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BannedAccountScreen
 import com.example.ui.screens.ManualUpiDepositDialog
 import com.example.ui.screens.WithdrawCoinsDialog
 import com.example.ui.screens.HomeScreen
@@ -91,6 +92,7 @@ fun ArenaXApp(viewModel: ArenaXViewModel) {
     val selectedTab by viewModel.selectedTab.collectAsState()
     val chatDestination by viewModel.chatDestination.collectAsState()
     val userRegistrations by viewModel.userRegistrations.collectAsState()
+    val myModerationStatus by viewModel.myModerationStatus.collectAsState()
 
     val allTournaments by viewModel.allTournaments.collectAsState()
     val selectedTournamentForDetail by viewModel.selectedTournamentForDetail.collectAsState()
@@ -117,6 +119,7 @@ fun ArenaXApp(viewModel: ArenaXViewModel) {
 
     LaunchedEffect(currentUser) {
         if (currentUser != null) {
+            viewModel.refreshMyModerationStatus(force = true)
             viewModel.syncDeviceToken(context)
             viewModel.syncUserNotifications()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -137,11 +140,20 @@ fun ArenaXApp(viewModel: ArenaXViewModel) {
         }
     }
 
+    val activeRestriction = myModerationStatus?.takeIf { it.isCurrentlyRestricted() }
+
     if (currentUser == null && isStartupInitializing) {
         RevoraSplashScreen()
     } else if (currentUser == null) {
         // Unauthenticated view (only displayed after startup session check confirms no active session)
         AuthScreen(viewModel = viewModel)
+    } else if (activeRestriction != null) {
+        BannedAccountScreen(
+            user = currentUser,
+            moderationStatus = activeRestriction,
+            onCheckStatus = { viewModel.refreshMyModerationStatus(force = true) },
+            onSignOut = { viewModel.logout(context) }
+        )
     } else {
         val user = currentUser
         val joinedTournamentIds = userRegistrations.map { it.tournamentId }.toSet()
