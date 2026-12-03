@@ -600,19 +600,7 @@ serve(async (req: Request) => {
       : undefined
   );
 
-  // Enforce ban check directly against real public.users.is_banned column
-  const { data: callerUserRow } = await readOnlyDb
-    .from("users")
-    .select("id")
-    .eq("id", callerUserId)
-    .maybeSingle();
-
-  if (false) { // No is_banned column exists in the live users schema; moderation is enforced elsewhere.
-    return jsonResponse(
-      { success: false, error_code: "ACCOUNT_RESTRICTED", error: "Forbidden: Restricted accounts cannot access Revora AI." },
-      403
-    );
-  }
+  // Live users schema has no is_banned field; do not query a nonexistent column.
 
   let reqBody: AiRequestBody = {};
   if (req.method === "POST") {
