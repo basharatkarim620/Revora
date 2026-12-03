@@ -429,7 +429,7 @@ async function callGeminiWithContext(
   history: HistoryTurn[],
   question: string
 ): Promise<GeminiCallResult> {
-  const model = (Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash").trim();
+  const model = (Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash").trim();
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const contents = [
