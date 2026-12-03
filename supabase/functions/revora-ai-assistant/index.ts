@@ -429,8 +429,9 @@ async function callGeminiWithContext(
   history: HistoryTurn[],
   question: string
 ): Promise<GeminiCallResult> {
-  const model = (Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash").trim();
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  // Use currently supported stable Gemini Developer API models.
+  // Ignore stale/unsupported GEMINI_MODEL overrides; try Flash first, then Flash-Lite.
+  const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
   const contents = [
     ...history.map((turn) => ({
@@ -447,38 +448,61 @@ async function callGeminiWithContext(
   const timer = setTimeout(() => controller.abort(), 18000);
 
   try {
-    const resp = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents,
-        generationConfig: {
-          temperature: 0.5,
-          maxOutputTokens: 900,
-        },
-      }),
-    });
+    let resp: Response | null = null;
+    let lastProviderStatus = 0;
 
-    if (!resp.ok) {
+    for (const model of models) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents,
+          generationConfig: {
+            temperature: 0.5,
+            maxOutputTokens: 900,
+          },
+        }),
+      });
+
+      if (resp.ok) break;
+      lastProviderStatus = resp.status;
+
+      // A temporary provider/model availability error: try the next supported model.
+      if ([404, 500, 502, 503, 504].includes(resp.status)) {
+        continue;
+      }
+
       if (resp.status === 429) {
         return {
           ok: false,
           httpStatus: 429,
           text: null,
           errorCode: "RATE_LIMITED",
-          errorMessage: "Revora AI is receiving too many requests right now. Please wait a moment and tap Retry.",
+          errorMessage: "Gemini API rate limit or quota reached. Please wait and retry.",
         };
       }
+
       return {
         ok: false,
         httpStatus: 502,
         text: null,
         errorCode: "AI_PROVIDER_ERROR",
-        errorMessage: `Revora AI provider returned an error (HTTP ${resp.status}). Please tap Retry.`,
+        errorMessage: `Gemini API returned HTTP ${resp.status}. Check the API key and Gemini API access for this Google project.`,
+      };
+    }
+
+    if (!resp || !resp.ok) {
+      return {
+        ok: false,
+        httpStatus: 503,
+        text: null,
+        errorCode: "AI_MODELS_UNAVAILABLE",
+        errorMessage: `Gemini Flash and Flash-Lite are temporarily unavailable (last provider status: HTTP ${lastProviderStatus}). Please retry shortly.`,
       };
     }
 
