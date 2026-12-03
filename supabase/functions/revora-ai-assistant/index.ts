@@ -408,7 +408,7 @@ FREE FIRE ESPORTS & REVORA KNOWLEDGE:
   * Currency Rate: 1 AC (Revora Coin) = ₹1 INR.
 
 STYLE:
-- Be practical, concise, and scannable for mobile reading (under ~220 words unless a detailed breakdown is requested).
+- Be practical, concise, and scannable for mobile reading. Default to 2–4 short sentences or a few bullets (usually under 100 words). For complex strategy or when the user explicitly asks for detail, give a structured answer up to about 160 words. Answer the exact question first, avoid repeating the question, avoid generic introductions and unnecessary conclusions, and never omit important safety, accuracy, or live-data qualifications just to be brief.
 - If replying to a time/schedule query, format timestamps cleanly (mention UTC or IST clearly if shown in ISO timestamps).
 
 LIVE REVORA DATA SNAPSHOT (READ-ONLY):
@@ -464,7 +464,7 @@ async function callGeminiWithContext(
           contents,
           generationConfig: {
             temperature: 0.5,
-            maxOutputTokens: 900,
+            maxOutputTokens: 650,
           },
         }),
       });
@@ -686,16 +686,16 @@ serve(async (req: Request) => {
       400
     );
   }
-  const safeQuestion = rawQuestion.slice(0, 1200);
+  const safeQuestion = rawQuestion.slice(0, 1000);
   const resolvedLang = detectLanguage(reqBody?.language, safeQuestion);
 
   const boundedHistory: HistoryTurn[] = Array.isArray(reqBody?.history)
     ? reqBody.history
-        .slice(-10)
+        .slice(-6)
         .filter((h) => h && typeof h.content === "string" && h.content.trim().length > 0)
         .map((h) => ({
           role: h.role === "assistant" ? "assistant" : "user",
-          content: String(h.content).trim().slice(0, 600),
+          content: String(h.content).trim().slice(0, 400),
         }))
     : [];
 
