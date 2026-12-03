@@ -110,6 +110,13 @@ fun TournamentDetailDialog(
     } else {
         emptyList()
     }
+    val registrations = if (viewModel != null) {
+        viewModel.getRegistrationsForTournament(tournament.id).collectAsState(initial = emptyList()).value
+    } else {
+        emptyList()
+    }
+    val allTeams = viewModel?.allTeams?.collectAsState()?.value ?: emptyList()
+    val allTeamMembers = viewModel?.allTeamMembers?.collectAsState()?.value ?: emptyList()
     val isOrganizerOrAdmin = currentUser?.role == "ORGANIZER" || currentUser?.role == "ADMIN"
 
     var showEditModal by remember { mutableStateOf(false) }
@@ -119,8 +126,8 @@ fun TournamentDetailDialog(
     val prizePreview = remember(tournament) { MatchRewardCalculator.buildPrizePreview(tournament) }
     val startIST = DateTimeUtils.formatDateTimeIST(tournament.matchTimeMillis)
     val deadlineIST = DateTimeUtils.formatDateTimeIST(tournament.registrationDeadlineMillis)
-    val prizePoolAc = (tournament.prizePool * 10).toInt()
-    val entryFeeAc = (tournament.entryFee * 10).toInt()
+    val prizePoolAc = kotlin.math.round(tournament.prizePool).toInt()
+    val entryFeeAc = kotlin.math.round(tournament.entryFee).toInt()
     val perKillAc = prizePreview.perKillAc
 
     Dialog(
@@ -594,75 +601,16 @@ fun TournamentDetailDialog(
                             }
                         }
 
-                        // Official Standings & Results (when available)
-                        if (results.isNotEmpty()) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = appColors.card),
-                                border = BorderStroke(1.dp, appColors.border),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.EmojiEvents,
-                                            contentDescription = null,
-                                            tint = BooyahGold,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "VERIFIED RESULTS & STANDINGS",
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.Black,
-                                                color = appColors.textPrimary
-                                            )
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    results.sortedBy { it.rank }.forEach { res ->
-                                        val prizeAc = (res.prizeWon * 10).toInt()
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "#${res.rank}",
-                                                    fontWeight = FontWeight.Black,
-                                                    color = if (res.rank == 1) BooyahGold else appColors.textPrimary,
-                                                    fontSize = 12.sp,
-                                                    modifier = Modifier.width(28.dp)
-                                                )
-                                                Column {
-                                                    Text(
-                                                        text = res.teamOrPlayerName,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = appColors.textPrimary,
-                                                        fontSize = 12.sp
-                                                    )
-                                                    Text(
-                                                        text = "${res.kills} Kills • ${res.totalPoints} Pts",
-                                                        color = appColors.textSecondary,
-                                                        fontSize = 10.sp
-                                                    )
-                                                }
-                                            }
-                                            if (prizeAc > 0) {
-                                                Text(
-                                                    text = "+$prizeAc AC",
-                                                    fontWeight = FontWeight.Black,
-                                                    color = StatusSuccess,
-                                                    fontSize = 12.sp
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        // Official Unified Esports Points Table & Standings (Overall + Match 1..N)
+                        if (results.isNotEmpty() || matches.size > 1) {
+                            UnifiedEsportsPointsTable(
+                                tournament = tournament,
+                                matches = matches,
+                                results = results,
+                                registrations = registrations,
+                                teams = allTeams,
+                                teamMembers = allTeamMembers
+                            )
                         }
 
                         // Official Rules & Fair-Play Protocol Card
@@ -942,11 +890,11 @@ private fun EditTournamentModal(
     val appColors = LocalAppColors.current
     var name by remember { mutableStateOf(tournament.name) }
     var mapName by remember { mutableStateOf(tournament.mapName) }
-    var entryFeeAcText by remember { mutableStateOf(((tournament.entryFee * 10).toInt()).toString()) }
-    var prizePoolAcText by remember { mutableStateOf(((tournament.prizePool * 10).toInt()).toString()) }
+    var entryFeeAcText by remember { mutableStateOf(kotlin.math.round(tournament.entryFee).toInt().toString()) }
+    var prizePoolAcText by remember { mutableStateOf(kotlin.math.round(tournament.prizePool).toInt().toString()) }
     var maxSlots by remember { mutableStateOf(tournament.maxSlots.toString()) }
     var enableKillReward by remember { mutableStateOf(tournament.enablePerKillReward) }
-    var rewardPerKillAcText by remember { mutableStateOf(((tournament.rewardPerKill * 10).toInt()).toString()) }
+    var rewardPerKillAcText by remember { mutableStateOf(kotlin.math.round(tournament.rewardPerKill).toInt().toString()) }
     var rewardCapKills by remember { mutableStateOf(tournament.rewardCapKills.toString()) }
     var rules by remember { mutableStateOf(tournament.rules) }
     var bannerUrl by remember { mutableStateOf(tournament.bannerUrl) }
@@ -1208,9 +1156,9 @@ private fun EditTournamentModal(
                             }
                             isSaving = true
                             errorMessage = null
-                            val newPoolInr = (prizePoolAcText.toDoubleOrNull() ?: (tournament.prizePool * 10.0)) / 10.0
-                            val newFeeInr = (entryFeeAcText.toDoubleOrNull() ?: (tournament.entryFee * 10.0)) / 10.0
-                            val newKillInr = (rewardPerKillAcText.toDoubleOrNull() ?: (tournament.rewardPerKill * 10.0)) / 10.0
+                            val newPoolInr = prizePoolAcText.toDoubleOrNull() ?: tournament.prizePool
+                            val newFeeInr = entryFeeAcText.toDoubleOrNull() ?: tournament.entryFee
+                            val newKillInr = rewardPerKillAcText.toDoubleOrNull() ?: tournament.rewardPerKill
                             val updatedEntity = tournament.copy(
                                 name = name.trim().ifEmpty { tournament.name },
                                 mapName = mapName.trim().ifEmpty { tournament.mapName },

@@ -174,7 +174,7 @@ fun ArenaXTopBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (user != null) {
-                        val coins = (user.walletBalance * 10).toInt()
+                        val coins = kotlin.math.round(user.walletBalance).toInt()
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -259,15 +259,31 @@ fun TournamentCard(
     isJoined: Boolean,
     onCardClick: () -> Unit,
     onJoinClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isHeroCard: Boolean = false
 ) {
     val appColors = com.example.ui.theme.LocalAppColors.current
     val slotProgress = (tournament.registeredSlots.toFloat() / tournament.maxSlots.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val matchTimeFormatted = formatTimestamp(tournament.matchTimeMillis)
-    val isFeatured = tournament.prizePool >= 1000.0
-    val prizePoolAc = (tournament.prizePool * 10).toInt()
-    val entryFeeAc = (tournament.entryFee * 10).toInt()
-    val perKillAc = ((if (tournament.rewardPerKill > 0.0) tournament.rewardPerKill else tournament.perKillPrize) * 10).toInt()
+    val matchDateFormatted = DateTimeUtils.formatDateIST(tournament.matchTimeMillis)
+    val matchTimeFormatted = DateTimeUtils.formatTimeIST(tournament.matchTimeMillis)
+    val isFeatured = isHeroCard || tournament.prizePool >= 1000.0
+    val prizePoolAc = kotlin.math.round(tournament.prizePool).toInt()
+    val entryFeeAc = kotlin.math.round(tournament.entryFee).toInt()
+    val perKillAc = kotlin.math.round(if (tournament.rewardPerKill > 0.0) tournament.rewardPerKill else tournament.perKillPrize).toInt()
+    val normalizedThumb = com.example.data.remote.SupabaseConfig.normalizeStoragePublicUrl(tournament.bannerUrl)
+    val modeDisplayLabel = when {
+        tournament.mode.contains("SQUAD", ignoreCase = true) -> "Squad"
+        tournament.mode.contains("DUO", ignoreCase = true) -> "Duo"
+        else -> "Solo"
+    }
+    val subModeLabel = when {
+        tournament.format.contains("CLASH", ignoreCase = true) ||
+            tournament.format.contains("CS", ignoreCase = true) ||
+            tournament.mode.contains("CS", ignoreCase = true) ||
+            tournament.game.contains("CLASH", ignoreCase = true) ->
+            "CS ${modeDisplayLabel.uppercase()}"
+        else -> "BR ${modeDisplayLabel.uppercase()}"
+    }
 
     Card(
         modifier = modifier
@@ -276,152 +292,300 @@ fun TournamentCard(
             .testTag("tournament_card_${tournament.id}"),
         colors = CardDefaults.cardColors(containerColor = appColors.surface),
         border = BorderStroke(
-            width = if (isFeatured) 1.dp else 0.5.dp,
-            color = if (isFeatured) appColors.primaryAction.copy(alpha = 0.5f) else appColors.divider
+            width = if (isFeatured) 1.dp else 0.75.dp,
+            color = if (isFeatured) appColors.primaryAction.copy(alpha = 0.55f) else appColors.border
         ),
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isFeatured) 2.dp else 1.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Top Banner Strip with Thumbnail Image, Mode, Map & Status
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(124.dp)
-            ) {
+            if (isHeroCard || normalizedThumb.isNotBlank() && isFeatured) {
+                // Hero Featured Card Banner Header (Figma Col 7 Top Card)
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    CharcoalDark,
-                                    CardElevated,
-                                    appColors.primaryAction.copy(alpha = 0.20f)
-                                )
-                            )
-                        )
-                )
-                val normalizedThumb = com.example.data.remote.SupabaseConfig.normalizeStoragePublicUrl(tournament.bannerUrl)
-                if (normalizedThumb.isNotBlank()) {
-                    RevoraNetworkImage(
-                        rawUrlOrPath = normalizedThumb,
-                        contentDescription = tournament.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                // Subtle bottom-only readability gradient so uploaded thumbnails remain vivid
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = if (normalizedThumb.isNotBlank()) 0.12f else 0.30f),
-                                    Color.Black.copy(alpha = if (normalizedThumb.isNotBlank()) 0.76f else 0.88f)
-                                )
-                            )
-                        )
-                )
-
-                // Top Row: Featured + Mode + Map + Status Chip
-                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(142.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF0E1520),
+                                        Color(0xFF162235),
+                                        appColors.primaryAction.copy(alpha = 0.24f)
+                                    )
+                                )
+                            )
+                    )
+                    if (normalizedThumb.isNotBlank()) {
+                        RevoraNetworkImage(
+                            rawUrlOrPath = normalizedThumb,
+                            contentDescription = tournament.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 20.dp)
+                        ) {
+                            RevoraLogoMark(sizeDp = 76)
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = if (normalizedThumb.isNotBlank()) 0.18f else 0.28f),
+                                        Color(0xFF0B0E14).copy(alpha = 0.92f)
+                                    )
+                                )
+                            )
+                    )
+
+                    // Top Pills Row: BR SQUAD / MAP + Status
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isFeatured) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(appColors.primaryAction)
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                    .background(BooyahGold.copy(alpha = 0.18f))
+                                    .border(0.75.dp, BooyahGold.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.LocalFireDepartment,
-                                        contentDescription = "Featured",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = "FEATURED",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            fontSize = 9.sp
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
+                                Text(
+                                    text = subModeLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = BooyahGold,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 9.sp
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                text = "/",
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = tournament.mapName.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = TextPrimary,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    maxLines = 1
+                                )
                             }
                         }
 
-                        ModeBadge(mode = tournament.mode)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        StatusChip(status = tournament.status)
+                    }
 
+                    // Bottom Overlay Title + Organizer
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = tournament.name,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                lineHeight = 21.sp
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(appColors.primaryAction),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tournament.organizerName.take(1).uppercase().ifBlank { "R" },
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                            Text(
+                                text = "Hosted by ${tournament.organizerName}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = Color(0xFFBAC4D4),
+                                    fontSize = 11.5.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Compact Horizontal Thumbnail + Title Row (Figma Col 7 More Tournaments)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 92.dp, height = 74.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF101826),
+                                        Color(0xFF19283D),
+                                        appColors.primaryAction.copy(alpha = 0.25f)
+                                    )
+                                )
+                            )
+                            .border(0.75.dp, appColors.border, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (normalizedThumb.isNotBlank()) {
+                            RevoraNetworkImage(
+                                rawUrlOrPath = normalizedThumb,
+                                contentDescription = tournament.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            RevoraLogoMark(sizeDp = 34)
+                        }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = 0.55f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .align(Alignment.BottomStart)
+                                .padding(5.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = 0.72f))
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = tournament.mapName.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = TextPrimary,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
+                                color = Color.White,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
-                    StatusChip(status = tournament.status)
-                }
-
-                // Bottom of Banner: Title and Organizer (allows natural 2-line wrap without clipping)
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = tournament.name,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Hosted by ${tournament.organizerName}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = TextSecondary
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                text = tournament.name,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = appColors.textPrimary,
+                                    fontSize = 14.sp
+                                ),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            )
+                            StatusChip(status = tournament.status)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clip(CircleShape)
+                                    .background(appColors.primaryAction.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tournament.organizerName.take(1).uppercase().ifBlank { "R" },
+                                    color = appColors.primaryAction,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                            Text(
+                                text = "Hosted by ${tournament.organizerName}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = appColors.textSecondary,
+                                    fontSize = 11.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ModeBadge(mode = tournament.mode)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(appColors.cardElevated)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = subModeLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = appColors.textSecondary,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // Open Editorial Metrics Row (De-boxed: clean horizontal layout separated by hairline dividers)
+            // Metrics + Schedule + CTA Body
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -444,11 +608,11 @@ fun TournamentCard(
                     StatMiniBox(
                         icon = Icons.Default.MilitaryTech,
                         label = "PER KILL",
-                        value = "$perKillAc AC",
-                        valueColor = appColors.textPrimary,
+                        value = if (perKillAc > 0) "$perKillAc AC" else "No Per-Kill",
+                        valueColor = if (perKillAc > 0) appColors.textPrimary else appColors.textSecondary,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 12.dp)
+                            .padding(start = 10.dp)
                     )
                     Box(
                         modifier = Modifier
@@ -463,13 +627,13 @@ fun TournamentCard(
                         valueColor = if (entryFeeAc == 0) StatusSuccess else appColors.textPrimary,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(start = 12.dp)
+                            .padding(start = 10.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Slot Progress & Match Schedule Info Row
+                // Slots, Date, and Time Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -480,187 +644,241 @@ fun TournamentCard(
                             imageVector = Icons.Default.People,
                             contentDescription = "Slots",
                             tint = appColors.textSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "${tournament.registeredSlots}/${tournament.maxSlots} Slots",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = appColors.textPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Schedule,
-                            contentDescription = "Match Time",
-                            tint = appColors.textTertiary,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = matchTimeFormatted,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = appColors.textSecondary
+                            text = "${tournament.registeredSlots} / ${tournament.maxSlots} Slots",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = appColors.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp
                             )
                         )
                     }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = matchDateFormatted,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = appColors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = "Match Time",
+                                tint = appColors.textTertiary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = matchTimeFormatted,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = appColors.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            )
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
                 LinearProgressIndicator(
                     progress = { slotProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
                     color = if (slotProgress >= 1f) StatusError else appColors.primaryAction,
                     trackColor = appColors.cardElevated
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Content-driven Action CTA Row (uses heightIn(min = 42.dp) so scaled fonts never clip)
+                // Footer Row: Mode Badge Pill + Action CTA Button
                 val hasReleasedCredentials = !tournament.roomId.isNullOrBlank() && !tournament.roomPassword.isNullOrBlank()
-                when {
-                    isJoined && hasReleasedCredentials -> {
-                        Button(
-                            onClick = onCardClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = StatusSuccess,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_joined_${tournament.id}")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        color = appColors.cardElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.75.dp, appColors.border)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
-                                imageVector = com.example.ui.theme.RevoraIcons.RoomCredentials,
+                                imageVector = Icons.Default.People,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                tint = appColors.textSecondary,
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "View Credentials",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
+                                text = modeDisplayLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = appColors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.5.sp
                                 )
                             )
                         }
                     }
 
-                    isJoined -> {
-                        Button(
-                            onClick = onCardClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = appColors.primaryAction.copy(alpha = 0.12f),
-                                contentColor = appColors.primaryAction
-                            ),
-                            border = BorderStroke(1.dp, appColors.primaryAction.copy(alpha = 0.4f)),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_joined_${tournament.id}")
-                        ) {
-                            Icon(
-                                imageVector = com.example.ui.theme.RevoraIcons.WaitingCredentials,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Waiting for Credentials",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        when {
+                            isJoined && hasReleasedCredentials -> {
+                                Button(
+                                    onClick = onCardClick,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = StatusSuccess,
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("btn_joined_${tournament.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = com.example.ui.theme.RevoraIcons.RoomCredentials,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "VIEW CREDENTIALS",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Black
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
 
-                    tournament.status == "COMPLETED" -> {
-                        Button(
-                            onClick = onCardClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = appColors.cardElevated,
-                                contentColor = appColors.textSecondary
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "View Results",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
-                    }
+                            isJoined -> {
+                                Button(
+                                    onClick = onCardClick,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = appColors.primaryAction.copy(alpha = 0.14f),
+                                        contentColor = appColors.primaryAction
+                                    ),
+                                    border = BorderStroke(1.dp, appColors.primaryAction.copy(alpha = 0.45f)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("btn_joined_${tournament.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = com.example.ui.theme.RevoraIcons.WaitingCredentials,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "WAITING CREDENTIALS",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
 
-                    tournament.status == "FULL" || tournament.registeredSlots >= tournament.maxSlots -> {
-                        Button(
-                            onClick = onCardClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = StatusError.copy(alpha = 0.14f),
-                                contentColor = StatusError
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Slots Full • View Details",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
-                    }
+                            tournament.status == "COMPLETED" -> {
+                                Button(
+                                    onClick = onCardClick,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = appColors.cardElevated,
+                                        contentColor = appColors.textSecondary
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "VIEW RESULTS",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                }
+                            }
 
-                    tournament.status == "REGISTRATION_OPEN" || tournament.status == "OPEN" || tournament.status == "UPCOMING" -> {
-                        Button(
-                            onClick = onJoinClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = appColors.primaryAction,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_join_${tournament.id}")
-                        ) {
-                            Text(
-                                text = if (entryFeeAc == 0) "Join Tournament • Free" else "Join Tournament • $entryFeeAc AC",
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
+                            tournament.status == "FULL" || tournament.registeredSlots >= tournament.maxSlots -> {
+                                Button(
+                                    onClick = onCardClick,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = StatusError.copy(alpha = 0.14f),
+                                        contentColor = StatusError
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "SLOTS FULL",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                }
+                            }
 
-                    else -> {
-                        Button(
-                            onClick = onCardClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = appColors.cardElevated,
-                                contentColor = appColors.textSecondary
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = tournament.status.replace("_", " "),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
+                            tournament.status == "REGISTRATION_OPEN" || tournament.status == "OPEN" || tournament.status == "UPCOMING" -> {
+                                Button(
+                                    onClick = onJoinClick,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = appColors.primaryAction,
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("btn_join_${tournament.id}")
+                                ) {
+                                    Text(
+                                        text = if (entryFeeAc == 0) "JOIN TOURNAMENT • FREE ->" else "JOIN TOURNAMENT ->",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Black,
+                                            letterSpacing = 0.4.sp
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                Button(
+                                    onClick = onCardClick,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = appColors.cardElevated,
+                                        contentColor = appColors.textSecondary
+                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = tournament.status.replace("_", " "),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                 }

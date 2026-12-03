@@ -239,18 +239,32 @@ data class TournamentResultEntity(
     val eligibleKills: Int = 0,
     val perKillRate: Double = 0.0,
     val calculatedKillReward: Double = 0.0,
-    val verificationStatus: String = "VERIFIED", // PENDING_REVIEW, VERIFIED, DISPUTED
-    val payoutStatus: String = "CALCULATED" // CALCULATED, APPROVED, PAID
+    val verificationStatus: String = "VERIFIED", // PENDING_REVIEW, VERIFIED, DISPUTED, DRAFT
+    val payoutStatus: String = "CALCULATED", // CALCULATED, APPROVED, PAID, DISTRIBUTED, CHAMPIONSHIP_PENDING_FINAL
+    val participantUserId: String = "",
+    val teamId: String = "",
+    val memberIgns: String = "",
+    val matchNumber: Int = 1,
+    val rewardScope: String = "PLAYER"
 ) {
     /**
-     * Extracts the permanent player Auth UID (`users.id`) when encoded in the canonical
-     * `res_<tournamentId>_<userId>` primary key.
+     * Extracts the permanent player Auth UID (`users.id`) whether stored explicitly in
+     * [participantUserId] or encoded in legacy/match-scoped primary keys.
      */
     val resolvedUserId: String
         get() {
+            if (participantUserId.isNotBlank()) return participantUserId.trim()
             val prefix = "res_${tournamentId}_"
             if (id.startsWith(prefix, ignoreCase = true) && id.length > prefix.length) {
-                return id.substring(prefix.length).trim()
+                val remainder = id.substring(prefix.length).trim()
+                val cleanMatch = matchId?.trim()?.takeIf { it.isNotEmpty() }
+                if (cleanMatch != null && remainder.startsWith("${cleanMatch}_", ignoreCase = true)) {
+                    return remainder.substring(cleanMatch.length + 1).trim()
+                }
+                if (remainder.startsWith("main_", ignoreCase = true)) {
+                    return remainder.removePrefix("main_").trim()
+                }
+                return remainder
             }
             return ""
         }
@@ -298,7 +312,7 @@ data class WalletDepositEntity(
     val userIgn: String = "",
     val amountInrPaise: Long, // Exact integer INR amount in paise (e.g. 5000 = ₹50)
     val coinAmount: Int, // e.g. 500 AC
-    val conversionRateSnapshot: Int = 10, // 1 INR = 10 AC
+    val conversionRateSnapshot: Int = 1, // 1 INR = 1 AC
     val paymentProvider: String = "MANUAL_UPI",
     val providerOrderId: String = "",
     val providerPaymentId: String? = null,
@@ -337,11 +351,11 @@ data class WalletWithdrawalEntity(
 @Entity(tableName = "wallet_settings")
 data class WalletSettingsEntity(
     @PrimaryKey val id: String = "default",
-    val conversionRate: Int = 10, // 1 INR = 10 AC
+    val conversionRate: Int = 1, // 1 INR = 1 AC
     val minDepositInr: Int = 10,
     val maxDepositInr: Int = 5000,
-    val minWithdrawalAc: Int = 100, // 100 AC = ₹10
-    val maxWithdrawalAc: Int = 10000, // 10000 AC = ₹1000
+    val minWithdrawalAc: Int = 10, // 10 AC = ₹10
+    val maxWithdrawalAc: Int = 10000, // 10000 AC = ₹10000
     val isDepositEnabled: Boolean = true,
     val isWithdrawalEnabled: Boolean = true,
     val isCoinEntryEnabled: Boolean = true,

@@ -150,7 +150,7 @@ fun calculateRealPlayerStats(
     val winsFromResults = matchedResults.count { it.rank == 1 }
     val top3FromResults = matchedResults.count { it.rank in 1..3 }
     val killsFromResults = matchedResults.sumOf { it.kills }
-    val acFromResults = matchedResults.sumOf { (it.prizeWon * 10).toInt() }
+    val acFromResults = matchedResults.sumOf { kotlin.math.round(it.prizeWon).toInt() }
 
     val acFromLedger = ledger
         .filter {
@@ -174,7 +174,7 @@ fun calculateRealPlayerStats(
 
     val entrySpentFromRegs = confirmedRegs.sumOf { reg ->
         val feeInr = tournamentById[reg.tournamentId]?.entryFee ?: 0.0
-        (feeInr * 10).toInt()
+        kotlin.math.round(feeInr).toInt()
     }
 
     val totalJoined = maxOf(user.totalMatches, confirmedRegs.size, matchedResults.size)
@@ -258,7 +258,7 @@ fun buildLeaderboardRows(
                 matchesPlayed = dedupedRows.size,
                 wins = dedupedRows.count { it.rank == 1 },
                 totalKills = dedupedRows.sumOf { it.kills },
-                totalAcWon = dedupedRows.sumOf { (it.prizeWon * 10).toInt() },
+                totalAcWon = dedupedRows.sumOf { kotlin.math.round(it.prizeWon).toInt() },
                 totalRp = resolvedRp,
                 rankLabel = resolvedRankLabel
             )
@@ -1158,7 +1158,7 @@ fun RevoraFaqDialog(onDismiss: () -> Unit) {
         "How do I join a tournament?" to "Open the Tournaments tab, select an open tournament, verify your IGN/UID or squad roster, and confirm entry using your Revora Coins balance.",
         "Where do I find the Custom Room ID and Password?" to "Once the organizer publishes the room credentials before match start, open My Games or tap 'View Room ID & Password' on your registered tournament card. Only confirmed registered players can view room credentials.",
         "How are Match Results and Rewards calculated?" to "Organizers record official rank placements and kill counts after each match. Per-kill bounties and placement prizes are credited directly to your Revora Coins wallet ledger.",
-        "What are Revora Coins?" to "Revora Coins are Revora's in-app tournament balance (default rate: ₹1 = 10 Coins). You use Coins to pay tournament entry fees and receive tournament rewards in Coins.",
+        "What are Revora Coins?" to "Revora Coins are Revora's in-app tournament balance (rate: ₹1 = 1 Revora Coin (AC)). You use Coins to pay tournament entry fees and receive tournament rewards in Coins.",
         "How do Deposits and Withdrawals work?" to "To add Coins, scan the official Admin UPI QR or pay to the configured Admin UPI ID and submit your 12-digit UTR number for admin verification. To withdraw, enter your receiving UPI ID and Coins amount; reserved coins are sent via UPI after admin review.",
         "What happens if a tournament or match is cancelled?" to "If an organizer or admin cancels a tournament, all confirmed participants automatically receive a 100% entry fee refund to their Revora wallet.",
         "How do I contact Support?" to "Open the Chat & Support tab and switch to Support Desk to create a ticket for payment verification, room issues, or fair-play reports."

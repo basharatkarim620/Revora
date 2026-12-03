@@ -14,7 +14,7 @@ import java.util.UUID
 object RazorpayPaymentService {
 
     const val DEFAULT_CURRENCY = "INR"
-    const val COIN_CONVERSION_RATE = 10 // 1 INR = 10 Revora Coins (AC)
+    const val COIN_CONVERSION_RATE = 1 // 1 INR = 1 Revora Coin (AC)
 
     data class PaymentOrderRequest(
         val userId: String,

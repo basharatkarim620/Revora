@@ -76,7 +76,10 @@ data class ParticipantResultState(
     val killRewardAc: Int = 0,
     val totalRewardAc: Int = 0,
     val payoutStatus: String = "PENDING", // PENDING, DRAFT, DISTRIBUTED, SKIPPED_ZERO, FAILED
-    val statusNote: String = ""
+    val statusNote: String = "",
+    val teamId: String = "",
+    val memberIgns: List<String> = emptyList(),
+    val rewardScope: String = "PLAYER" // PLAYER or TEAM
 ) {
     fun withRecalculatedRewards(
         config: TournamentRewardConfig,
@@ -246,7 +249,7 @@ object MatchRewardCalculator {
                 val enablePerKill = element["enable_per_kill_reward"]?.jsonPrimitive?.booleanOrNull
                     ?: enablePerKillFallback
                 val perKillAc = element["per_kill_ac"]?.jsonPrimitive?.intOrNull
-                    ?: kotlin.math.round(rewardPerKillInr * 10.0).toInt()
+                    ?: kotlin.math.round(rewardPerKillInr).toInt()
                 val perKillCap = element["per_kill_cap"]?.jsonPrimitive?.intOrNull
                     ?: rewardCapKillsFallback
                 val cleanNotes = extractCleanNotes(rawNotes)
@@ -262,8 +265,8 @@ object MatchRewardCalculator {
                         }
                     }
                 } else if (enablePlacement) {
-                    val p1 = kotlin.math.round(firstPrizeInr * 10.0).toInt()
-                    val p2 = kotlin.math.round(secondPrizeInr * 10.0).toInt()
+                    val p1 = kotlin.math.round(firstPrizeInr).toInt()
+                    val p2 = kotlin.math.round(secondPrizeInr).toInt()
                     if (p1 > 0) placementsMap[1] = p1
                     if (p2 > 0) placementsMap[2] = p2
                 }
@@ -282,15 +285,15 @@ object MatchRewardCalculator {
         }
 
         val legacyPlacements = mutableMapOf<Int, Int>()
-        val p1 = kotlin.math.round(firstPrizeInr * 10.0).toInt()
-        val p2 = kotlin.math.round(secondPrizeInr * 10.0).toInt()
+        val p1 = kotlin.math.round(firstPrizeInr).toInt()
+        val p2 = kotlin.math.round(secondPrizeInr).toInt()
         if (p1 > 0) legacyPlacements[1] = p1
         if (p2 > 0) legacyPlacements[2] = p2
         if (legacyPlacements.isEmpty() && prizePoolInr > 0.0) {
-            legacyPlacements[1] = kotlin.math.round(prizePoolInr * 10.0).toInt()
+            legacyPlacements[1] = kotlin.math.round(prizePoolInr).toInt()
         }
 
-        val perKillAc = kotlin.math.round(rewardPerKillInr * 10.0).toInt()
+        val perKillAc = kotlin.math.round(rewardPerKillInr).toInt()
         val hasPlacement = prizePoolInr > 0.0 || legacyPlacements.values.any { it > 0 }
         val hasPerKill = enablePerKillFallback && perKillAc > 0
 
@@ -331,7 +334,7 @@ object MatchRewardCalculator {
                 .filter { it.key > 0 && it.value > 0 }
                 .sortedBy { it.key }
                 .map { (rank, ac) ->
-                    val inr = ac.toDouble() / 10.0
+                    val inr = ac.toDouble()
                     PlacementPrizeDisplayItem(
                         rank = rank,
                         label = formatOrdinalRankLabel(rank),
@@ -344,7 +347,7 @@ object MatchRewardCalculator {
             emptyList()
         }
 
-        val configuredPlacementSumInr = config.totalPlacementLiabilityAc.toDouble() / 10.0
+        val configuredPlacementSumInr = config.totalPlacementLiabilityAc.toDouble()
         val hasStructuredJson = extractEmbeddedJsonObject(tournament.rewardNotes) != null
         val totalPrizePoolInr = when {
             !config.enablePlacementRewards -> 0.0
@@ -354,7 +357,7 @@ object MatchRewardCalculator {
         }
 
         val hasPerKill = config.enablePerKillReward && config.perKillAc > 0
-        val perKillInr = if (hasPerKill) config.perKillAc.toDouble() / 10.0 else 0.0
+        val perKillInr = if (hasPerKill) config.perKillAc.toDouble() else 0.0
         val killCap = if (hasPerKill) maxOf(0, config.maxEligibleKillsCap) else 0
         val cleanScope = tournament.rewardScope.trim().uppercase().ifBlank { "PLAYER" }
 

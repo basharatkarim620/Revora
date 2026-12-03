@@ -212,8 +212,8 @@ fun getPresetForMatchMode(mode: String): ModeSpecificPreset {
             restrictedWeapon = "All Standard BR Weapons",
             summaryLabel = "Battle Royale Duo • 24 Teams • Revival Points ON"
         )
-        norm.contains("CS 1V1") -> ModeSpecificPreset(
-            canonicalMode = "CS 1v1",
+        norm.contains("CS SOLO") || norm.contains("CS 1V1") -> ModeSpecificPreset(
+            canonicalMode = if (norm.contains("SOLO")) "CS Solo" else "CS 1v1",
             defaultTeamSize = 1,
             defaultMaxSlots = 2,
             defaultMap = "Prime Arena",
@@ -224,10 +224,10 @@ fun getPresetForMatchMode(mode: String): ModeSpecificPreset {
             characterSkillsOn = false,
             revivalEnabled = false,
             restrictedWeapon = "Tactical Arena Store",
-            summaryLabel = "Tactical 1v1 • Unlimited Tactical • 7 Rounds"
+            summaryLabel = "${if (norm.contains("SOLO")) "CS Solo" else "CS 1v1"} • Unlimited Tactical • 7 Rounds"
         )
-        norm.contains("CS 2V2") -> ModeSpecificPreset(
-            canonicalMode = "CS 2v2",
+        norm.contains("CS DUO") || norm.contains("CS 2V2") -> ModeSpecificPreset(
+            canonicalMode = if (norm.contains("DUO")) "CS Duo" else "CS 2v2",
             defaultTeamSize = 2,
             defaultMaxSlots = 4,
             defaultMap = "Prime Arena",
@@ -238,10 +238,14 @@ fun getPresetForMatchMode(mode: String): ModeSpecificPreset {
             characterSkillsOn = false,
             revivalEnabled = false,
             restrictedWeapon = "Tactical Arena Store",
-            summaryLabel = "Tactical 2v2 • Unlimited Tactical • 7 Rounds"
+            summaryLabel = "${if (norm.contains("DUO")) "CS Duo" else "CS 2v2"} • Unlimited Tactical • 7 Rounds"
         )
-        norm.contains("CS 4V4") || norm.contains("CS MATCH") -> ModeSpecificPreset(
-            canonicalMode = if (norm.contains("CS MATCH")) "CS Match" else "CS 4v4",
+        norm.contains("CS SQUAD") || norm.contains("CS 4V4") || norm.contains("CS MATCH") -> ModeSpecificPreset(
+            canonicalMode = when {
+                norm.contains("SQUAD") -> "CS Squad"
+                norm.contains("CS MATCH") -> "CS Match"
+                else -> "CS 4v4"
+            },
             defaultTeamSize = 4,
             defaultMaxSlots = 8,
             defaultMap = "Prime Arena",
@@ -252,7 +256,7 @@ fun getPresetForMatchMode(mode: String): ModeSpecificPreset {
             characterSkillsOn = true,
             revivalEnabled = false,
             restrictedWeapon = "Tactical Squad Competitive Store",
-            summaryLabel = "Tactical 4v4 • Unlimited Tactical • Competitive Store"
+            summaryLabel = "Tactical Squad • Unlimited Tactical • Competitive Store"
         )
         norm.contains("CS 1 TAP") -> ModeSpecificPreset(
             canonicalMode = "CS 1 Tap",
@@ -393,7 +397,8 @@ fun CreateTournamentDialog(
 
     val allMatchModes = remember {
         listOf(
-            "BR Squad", "BR Duo", "BR Solo",
+            "BR Solo", "BR Duo", "BR Squad",
+            "CS Solo", "CS Duo", "CS Squad",
             "CS 4v4", "CS 2v2", "CS 1v1", "CS 1 Tap", "CS Match",
             "Lone Wolf 1v1", "Lone Wolf 2v2", "Lone Wolf Duos", "Lone Wolf Headshot",
             "Only UMP", "Free Match"
@@ -771,8 +776,25 @@ fun CreateTournamentDialog(
                                     selected = isSelected,
                                     onClick = {
                                         tournamentType = tType
-                                        if (tType == "Esports Championship" && !format.contains("Championship", ignoreCase = true)) {
-                                            format = "Championship — Multi-Stage Points Table"
+                                        if (tType == "Esports Championship") {
+                                            if (!format.contains("Championship", ignoreCase = true)) {
+                                                format = "Championship — Multi-Stage Points Table"
+                                            }
+                                            if (draftMatches.size == 1) {
+                                                val baseTime = draftMatches.firstOrNull()?.startTimeMillis ?: tournamentStartMillis
+                                                draftMatches.add(
+                                                    DraftMatchState(
+                                                        matchNumber = 2,
+                                                        name = "Match 2 — $defaultMap",
+                                                        mapName = defaultMap,
+                                                        startTimeMillis = baseTime + (45 * 60_000L),
+                                                        stageName = "GRAND FINAL",
+                                                        notes = "Championship Match 2"
+                                                    )
+                                                )
+                                            }
+                                        } else if (format.startsWith("Championship — ", ignoreCase = true)) {
+                                            format = format.removePrefix("Championship — ").trim()
                                         }
                                     }
                                 )
@@ -810,7 +832,7 @@ fun CreateTournamentDialog(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // Classic SOLO/DUO/SQUAD + All 14 Official Revora Match Modes
+                        // Classic SOLO/DUO/SQUAD + All Official Revora Match Modes
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -836,7 +858,11 @@ fun CreateTournamentDialog(
                                         characterSkillsOnRule = preset.characterSkillsOn
                                         revivalSystemOnRule = preset.revivalEnabled
                                         weaponRestrictionRule = preset.restrictedWeapon
-                                        format = preset.summaryLabel
+                                        format = if (tournamentType == "Esports Championship") {
+                                            "Championship — ${preset.summaryLabel}"
+                                        } else {
+                                            preset.summaryLabel
+                                        }
                                         if (m.equals("Free Match", ignoreCase = true)) {
                                             entryFeeStr = "0"
                                         }
@@ -962,7 +988,7 @@ fun CreateTournamentDialog(
                             OutlinedTextField(
                                 value = entryFeeStr,
                                 onValueChange = { entryFeeStr = it },
-                                label = { Text("Entry Fee (₹ INR)") },
+                                label = { Text("Entry Fee (AC = ₹1)") },
                                 modifier = Modifier.weight(1f).testTag("input_tour_fee"),
                                 colors = textFieldColors,
                                 singleLine = true
@@ -1126,7 +1152,7 @@ fun CreateTournamentDialog(
                                         }
 
                                         Text(
-                                            text = "Total: $totalPlacementAc AC (₹${totalPlacementAc / 10})",
+                                            text = "Total: $totalPlacementAc AC (₹$totalPlacementAc)",
                                             fontWeight = FontWeight.Black,
                                             color = colors.primaryAction,
                                             fontSize = 11.sp
@@ -1240,6 +1266,51 @@ fun CreateTournamentDialog(
                             }
                         }
 
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // Quick N-Match Series Selector (lets organizers set 1..N matches cleanly)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Matches:",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textSecondary
+                            )
+                            listOf(1, 2, 3, 4, 6).forEach { targetCount ->
+                                SelectableThemeChip(
+                                    label = "$targetCount ${if (targetCount == 1) "Match" else "Matches"}",
+                                    selected = draftMatches.size == targetCount,
+                                    onClick = {
+                                        while (draftMatches.size < targetCount) {
+                                            val nextNum = draftMatches.size + 1
+                                            val prevTime = draftMatches.lastOrNull()?.startTimeMillis ?: tournamentStartMillis
+                                            draftMatches.add(
+                                                DraftMatchState(
+                                                    matchNumber = nextNum,
+                                                    name = "Match $nextNum — $defaultMap",
+                                                    mapName = defaultMap,
+                                                    startTimeMillis = prevTime + (45 * 60_000L),
+                                                    stageName = when {
+                                                        nextNum == 1 && targetCount > 1 -> "QUALIFIERS"
+                                                        nextNum == targetCount && targetCount > 1 -> "GRAND FINAL"
+                                                        else -> "STAGE $nextNum"
+                                                    },
+                                                    notes = "Scheduled round."
+                                                )
+                                            )
+                                        }
+                                        while (draftMatches.size > targetCount && draftMatches.size > 1) {
+                                            draftMatches.removeAt(draftMatches.lastIndex)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
 
                         draftMatches.forEachIndexed { index, match ->
@@ -1682,9 +1753,9 @@ fun CreateTournamentDialog(
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(text = "Entry Fee: ₹${entryFeeStr.ifBlank { "0" }}", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text(text = "Entry Fee: ${entryFeeStr.ifBlank { "0" }} AC (₹${entryFeeStr.ifBlank { "0" }})", color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                     Text(
-                                        text = if (enablePlacementRewards) "Placement Pool: $totalPlacementAc AC (₹${totalPlacementAc / 10})" else "Placement Rewards: Disabled",
+                                        text = if (enablePlacementRewards) "Placement Pool: $totalPlacementAc AC (₹$totalPlacementAc)" else "Placement Rewards: Disabled",
                                         color = StatusSuccess,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp
@@ -1835,9 +1906,9 @@ fun CreateTournamentDialog(
                                     notes = enrichedNotes
                                 )
                                 val rewardNotesJson = rewardConfig.toJsonString()
-                                val totalPrizePoolInr = (rewardConfig.totalPlacementLiabilityAc.toDouble() / 10.0)
-                                val firstPrizeInr = ((placementsMap[1] ?: 0).toDouble() / 10.0)
-                                val secondPrizeInr = ((placementsMap[2] ?: 0).toDouble() / 10.0)
+                                val totalPrizePoolInr = rewardConfig.totalPlacementLiabilityAc.toDouble()
+                                val firstPrizeInr = (placementsMap[1] ?: 0).toDouble()
+                                val secondPrizeInr = (placementsMap[2] ?: 0).toDouble()
                                 val canonicalDbGameMode = com.example.util.TournamentUtils.normalizeDatabaseGameMode(
                                     rawMode = mode,
                                     teamSize = teamSizeInt
@@ -1857,7 +1928,7 @@ fun CreateTournamentDialog(
                                     prizePool = totalPrizePoolInr,
                                     firstPrize = firstPrizeInr,
                                     secondPrize = secondPrizeInr,
-                                    perKillPrize = (perKillAcInt.toDouble() / 10.0),
+                                    perKillPrize = perKillAcInt.toDouble(),
                                     maxSlots = slots,
                                     registeredSlots = 0,
                                     status = "REGISTRATION_OPEN",
@@ -1875,7 +1946,7 @@ fun CreateTournamentDialog(
                                     refundPolicy = refundPolicy,
                                     bannerUrl = bannerUrl.trim(),
                                     enablePerKillReward = enablePerKill,
-                                    rewardPerKill = (perKillAcInt.toDouble() / 10.0),
+                                    rewardPerKill = perKillAcInt.toDouble(),
                                     rewardScope = perKillScope,
                                     rewardCapKills = perKillCapInt,
                                     rewardNotes = rewardNotesJson

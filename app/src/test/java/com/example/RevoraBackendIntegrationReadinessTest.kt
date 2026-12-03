@@ -428,7 +428,7 @@ class RevoraBackendIntegrationReadinessTest {
             freeFireIgn = "RVX_REFUND",
             freeFireUid = "90000099",
             role = "ADMIN",
-            walletBalance = 80.0, // 800 AC remaining after paying 200 AC entry fee
+            walletBalance = 800.0, // 800 AC remaining after paying 200 AC entry fee
             isLoggedIn = true
         )
         db.arenaXDao().insertUser(player)
@@ -447,7 +447,7 @@ class RevoraBackendIntegrationReadinessTest {
             pendingBalance = 0
         )
 
-        // Create tournament with 20 INR (200 AC) entry fee
+        // Create tournament with 200 INR (200 AC) entry fee
         val tourId = "99999999-9999-4999-8999-999999999999"
         val now = System.currentTimeMillis()
         db.arenaXDao().insertTournament(
@@ -457,11 +457,11 @@ class RevoraBackendIntegrationReadinessTest {
                 mode = "SOLO",
                 format = "BR Solo",
                 mapName = "Prime Arena",
-                entryFee = 20.0,
-                prizePool = 200.0,
-                firstPrize = 100.0,
-                secondPrize = 60.0,
-                rewardPerKill = 5.0,
+                entryFee = 200.0,
+                prizePool = 2000.0,
+                firstPrize = 1000.0,
+                secondPrize = 600.0,
+                rewardPerKill = 50.0,
                 maxSlots = 48,
                 registeredSlots = 1,
                 matchTimeMillis = now + 3_600_000L,
@@ -480,7 +480,7 @@ class RevoraBackendIntegrationReadinessTest {
                 playerUid = player.freeFireUid,
                 teammateIgnList = "",
                 slotNumber = 1,
-                entryFeePaid = 20.0,
+                entryFeePaid = 200.0,
                 paymentStatus = "PAID",
                 status = "CONFIRMED",
                 transactionRef = "tx_join_1",
@@ -500,7 +500,7 @@ class RevoraBackendIntegrationReadinessTest {
         val walletAfterCancel = db.arenaXDao().getWalletAccountOnce(player.id)
         assertNotNull(walletAfterCancel)
         assertEquals(1000, walletAfterCancel!!.availableBalance)
-        assertEquals(100.0, db.arenaXDao().getUserById(player.id)!!.walletBalance, 0.01)
+        assertEquals(1000.0, db.arenaXDao().getUserById(player.id)!!.walletBalance, 0.01)
     }
 
     // =========================================================================

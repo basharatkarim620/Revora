@@ -33,7 +33,7 @@ import kotlinx.coroutines.sync.withLock
         HomeBannerEntity::class,
         UserNotificationEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class ArenaXDatabase : RoomDatabase() {
@@ -602,6 +602,26 @@ abstract class ArenaXDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("ALTER TABLE `tournament_results` ADD COLUMN `participantUserId` TEXT NOT NULL DEFAULT ''")
+                } catch (_: Exception) { }
+                try {
+                    db.execSQL("ALTER TABLE `tournament_results` ADD COLUMN `teamId` TEXT NOT NULL DEFAULT ''")
+                } catch (_: Exception) { }
+                try {
+                    db.execSQL("ALTER TABLE `tournament_results` ADD COLUMN `memberIgns` TEXT NOT NULL DEFAULT ''")
+                } catch (_: Exception) { }
+                try {
+                    db.execSQL("ALTER TABLE `tournament_results` ADD COLUMN `matchNumber` INTEGER NOT NULL DEFAULT 1")
+                } catch (_: Exception) { }
+                try {
+                    db.execSQL("ALTER TABLE `tournament_results` ADD COLUMN `rewardScope` TEXT NOT NULL DEFAULT 'PLAYER'")
+                } catch (_: Exception) { }
+            }
+        }
+
         private fun buildDatabase(appContext: Context): ArenaXDatabase {
             return Room.databaseBuilder(
                 appContext,
@@ -622,7 +642,8 @@ abstract class ArenaXDatabase : RoomDatabase() {
                     MIGRATION_9_10,
                     MIGRATION_7_10,
                     MIGRATION_8_10,
-                    MIGRATION_10_11
+                    MIGRATION_10_11,
+                    MIGRATION_11_12
                 )
                 .addCallback(DatabaseCallback())
                 .build()
@@ -670,14 +691,15 @@ abstract class ArenaXDatabase : RoomDatabase() {
                             database.withTransaction {
                                 val dao = database.arenaXDao()
                                 dao.purgeLegacyTournamentData()
-                                if (dao.getWalletSettingsOnce() == null) {
+                                val existingSettings = dao.getWalletSettingsOnce()
+                                if (existingSettings == null) {
                                     dao.insertWalletSettings(
                                         WalletSettingsEntity(
                                             id = "default",
-                                            conversionRate = 10,
+                                            conversionRate = 1,
                                             minDepositInr = 10,
                                             maxDepositInr = 5000,
-                                            minWithdrawalAc = 100,
+                                            minWithdrawalAc = 10,
                                             maxWithdrawalAc = 10000,
                                             isDepositEnabled = true,
                                             isWithdrawalEnabled = true,
@@ -687,6 +709,14 @@ abstract class ArenaXDatabase : RoomDatabase() {
                                             adminPayeeName = "Revora Official",
                                             adminUpiQrUrl = "",
                                             paymentInstructions = "1. Open any UPI App (GPay, PhonePe, Paytm, BHIM).\n2. Transfer exact INR amount to the Official Revora UPI ID.\n3. Copy the 12-digit UTR / UPI Ref ID from your payment app.\n4. Enter the UTR number and submit for verification."
+                                        )
+                                    )
+                                } else if (existingSettings.conversionRate == 10) {
+                                    dao.insertWalletSettings(
+                                        existingSettings.copy(
+                                            conversionRate = 1,
+                                            minWithdrawalAc = if (existingSettings.minWithdrawalAc == 100) 10 else existingSettings.minWithdrawalAc,
+                                            updatedAt = System.currentTimeMillis()
                                         )
                                     )
                                 }

@@ -131,6 +131,7 @@ object SupabaseConfig {
     const val E2E_OBJECT_STORAGE_ENDPOINT = "https://objectstore.e2enetworks.net"
     const val REVORA_MEDIA_EDGE_FUNCTION = "revora-media"
     const val REVORA_MEDIA_ACTION_CREATE_TEST_URLS = "create_test_urls"
+    const val REVORA_AI_EDGE_FUNCTION = "revora-ai-assistant"
 
     fun isE2EObjectStorageUrl(raw: String?): Boolean {
         val u = raw?.trim().orEmpty()
@@ -1261,6 +1262,11 @@ object SupabaseConfig {
 
     fun getPeerLastSeen(channelKey: String): Long {
         return _peerLastSeenEpoch.value[channelKey.trim().lowercase()] ?: 0L
+    }
+
+    fun clearConversationSeenForTesting() {
+        _conversationLastReadEpoch.value = emptyMap()
+        _peerLastSeenEpoch.value = emptyMap()
     }
 
     // --- ISSUE 8: Persistent Notification Settings (Top-Right Bell & Mute Preferences) ---

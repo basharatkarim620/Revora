@@ -33,6 +33,7 @@ import com.example.data.remote.dto.ModerationActionRecordDto
 import com.example.data.remote.dto.ModerationActionType
 import com.example.data.remote.dto.ModerationStatusDto
 import com.example.data.remote.dto.PlayerAvailabilityPostDto
+import com.example.data.remote.dto.RevoraAiTurnDto
 import com.example.data.remote.dto.SquadRecruitmentPostDto
 import com.example.data.remote.dto.TeamInvitationDto
 import com.example.data.remote.dto.TeamJoinRequestDto
@@ -63,7 +64,8 @@ enum class ChatNavigationDestination {
     SQUAD_LIST,
     SQUAD_CONVERSATION,
     CHAT_SEARCH,
-    SUPPORT_DESK
+    SUPPORT_DESK,
+    REVORA_AI
 }
 
 class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
@@ -133,6 +135,8 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
     val championshipMatches: StateFlow<Map<String, List<ChampionshipMatchDto>>> = repository.championshipMatches
     val championshipStandings: StateFlow<Map<String, List<ChampionshipStandingDto>>> = repository.championshipStandings
     val matchModesConfig: StateFlow<List<MatchModeConfigDto>> = repository.matchModesConfig
+    val teamWalletAccounts: StateFlow<List<com.example.data.remote.dto.TeamWalletAccountDto>> = repository.teamWalletAccounts
+    val teamRewardLedger: StateFlow<List<com.example.data.remote.dto.TeamRewardLedgerDto>> = repository.teamRewardLedger
 
     // Ranked, Seasons, Missions & Presence StateFlows (Parts 5–9 & 13)
     val rankedSeasons: StateFlow<List<com.example.util.RankedSeasonDto>> = repository.rankedSeasons
@@ -334,6 +338,48 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
 
     private val _remoteSearchedPlayers = MutableStateFlow<List<UserEntity>>(emptyList())
     val remoteSearchedPlayers: StateFlow<List<UserEntity>> = _remoteSearchedPlayers.asStateFlow()
+
+    // Revora AI Read-Only Esports Assistant State (inside Chat section only)
+    data class RevoraAiMessageUiState(
+        val id: String = UUID.randomUUID().toString(),
+        val isUser: Boolean,
+        val text: String,
+        val timestamp: Long = System.currentTimeMillis(),
+        val language: String = "EN",
+        val mode: String = "",
+        val liveTournamentCount: Int = 0,
+        val liveChampionshipCount: Int = 0
+    )
+
+    sealed class RevoraAiConnectionState {
+        data object Unverified : RevoraAiConnectionState()
+        data object Checking : RevoraAiConnectionState()
+        data class Connected(
+            val liveTournamentsCount: Int = 0,
+            val liveChampionshipsCount: Int = 0
+        ) : RevoraAiConnectionState()
+        data class Unavailable(
+            val reason: String,
+            val isNotDeployed: Boolean = false
+        ) : RevoraAiConnectionState()
+    }
+
+    private val _revoraAiMessages = MutableStateFlow<List<RevoraAiMessageUiState>>(emptyList())
+    val revoraAiMessages: StateFlow<List<RevoraAiMessageUiState>> = _revoraAiMessages.asStateFlow()
+
+    private val _isRevoraAiLoading = MutableStateFlow(false)
+    val isRevoraAiLoading: StateFlow<Boolean> = _isRevoraAiLoading.asStateFlow()
+
+    private val _revoraAiLanguage = MutableStateFlow("AUTO") // "AUTO", "EN", "HINGLISH", or "HI"
+    val revoraAiLanguage: StateFlow<String> = _revoraAiLanguage.asStateFlow()
+
+    private val _revoraAiConnectionState = MutableStateFlow<RevoraAiConnectionState>(RevoraAiConnectionState.Unverified)
+    val revoraAiConnectionState: StateFlow<RevoraAiConnectionState> = _revoraAiConnectionState.asStateFlow()
+
+    private val _revoraAiError = MutableStateFlow<String?>(null)
+    val revoraAiError: StateFlow<String?> = _revoraAiError.asStateFlow()
+
+    private val _lastRevoraAiPrompt = MutableStateFlow("")
 
     // Message delivery status tracking (sending / failed / retry / upload progress)
     data class ChatImageUploadUiState(
@@ -1377,6 +1423,162 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
     fun openChatSearch() {
         navigateToChatDestination(ChatNavigationDestination.CHAT_SEARCH)
         executeChatPlayerSearch(_chatSearchQuery.value)
+    }
+
+    fun openRevoraAiChat() {
+        _revoraAiError.value = null
+        navigateToChatDestination(ChatNavigationDestination.REVORA_AI)
+        verifyRevoraAiBackendConnection()
+    }
+
+    fun verifyRevoraAiBackendConnection(force: Boolean = false) {
+        if (!force && _revoraAiConnectionState.value is RevoraAiConnectionState.Connected) return
+        if (_revoraAiConnectionState.value is RevoraAiConnectionState.Checking) return
+        _revoraAiConnectionState.value = RevoraAiConnectionState.Checking
+        viewModelScope.launch {
+            try {
+                val res = repository.checkRevoraAiHealth()
+                if (res.isSuccess) {
+                    val data = res.getOrThrow()
+                    if (data.providerConfigured) {
+                        _revoraAiConnectionState.value = RevoraAiConnectionState.Connected(
+                            liveTournamentsCount = data.liveTournamentsCount,
+                            liveChampionshipsCount = data.liveChampionshipsCount
+                        )
+                    } else {
+                        _revoraAiConnectionState.value = RevoraAiConnectionState.Unavailable(
+                            reason = data.error ?: "Revora AI provider is not configured on backend yet.",
+                            isNotDeployed = false
+                        )
+                    }
+                } else {
+                    val err = res.exceptionOrNull()
+                    val code = (err as? SupabaseDataSource.RevoraAiBackendException)?.errorCode.orEmpty()
+                    val msg = err?.message ?: "Unable to verify Revora AI backend."
+                    _revoraAiConnectionState.value = RevoraAiConnectionState.Unavailable(
+                        reason = msg,
+                        isNotDeployed = code == "FUNCTION_NOT_FOUND" ||
+                            msg.contains("not deployed", ignoreCase = true) ||
+                            msg.contains("not found", ignoreCase = true)
+                    )
+                }
+            } catch (e: Exception) {
+                _revoraAiConnectionState.value = RevoraAiConnectionState.Unavailable(
+                    reason = e.message ?: "Unable to verify Revora AI backend.",
+                    isNotDeployed = false
+                )
+            }
+        }
+    }
+
+    fun setRevoraAiLanguage(languageCode: String) {
+        val normalized = when (languageCode.trim().uppercase()) {
+            "HI", "HINDI" -> "HI"
+            "HINGLISH", "HI-EN" -> "HINGLISH"
+            "EN", "ENGLISH" -> "EN"
+            else -> "AUTO"
+        }
+        _revoraAiLanguage.value = normalized
+    }
+
+    fun clearRevoraAiConversation() {
+        _revoraAiMessages.value = emptyList()
+        _revoraAiError.value = null
+        _lastRevoraAiPrompt.value = ""
+    }
+
+    fun retryLastRevoraAiQuery() {
+        val prompt = _lastRevoraAiPrompt.value.trim()
+        if (prompt.isNotBlank() && !_isRevoraAiLoading.value) {
+            sendRevoraAiQuery(prompt, appendUserTurn = false)
+        } else {
+            verifyRevoraAiBackendConnection(force = true)
+        }
+    }
+
+    fun sendRevoraAiQuery(rawPrompt: String, appendUserTurn: Boolean = true) {
+        val cleanPrompt = rawPrompt.trim()
+        if (cleanPrompt.isBlank() || _isRevoraAiLoading.value) return
+
+        val priorHistory = _revoraAiMessages.value
+            .let { list ->
+                if (!appendUserTurn && list.lastOrNull()?.isUser == true && list.lastOrNull()?.text == cleanPrompt) {
+                    list.dropLast(1)
+                } else {
+                    list
+                }
+            }
+            .takeLast(10)
+            .map { msg ->
+                RevoraAiTurnDto(
+                    role = if (msg.isUser) "user" else "assistant",
+                    content = msg.text.take(600)
+                )
+            }
+
+        val currentLang = _revoraAiLanguage.value
+        val apiLang = when (currentLang.uppercase()) {
+            "HI" -> "hi"
+            "HINGLISH" -> "hinglish"
+            "EN" -> "en"
+            else -> "auto"
+        }
+        _lastRevoraAiPrompt.value = cleanPrompt
+        _revoraAiError.value = null
+
+        if (appendUserTurn) {
+            _revoraAiMessages.value = _revoraAiMessages.value + RevoraAiMessageUiState(
+                isUser = true,
+                text = cleanPrompt,
+                language = currentLang
+            )
+        }
+
+        _isRevoraAiLoading.value = true
+        viewModelScope.launch {
+            try {
+                val res = repository.askRevoraAi(
+                    question = cleanPrompt,
+                    language = apiLang,
+                    history = priorHistory
+                )
+                if (res.isSuccess) {
+                    val data = res.getOrThrow()
+                    val responseLang = when (data.language.trim().lowercase()) {
+                        "hi" -> "HI"
+                        "hinglish" -> "HINGLISH"
+                        else -> "EN"
+                    }
+                    _revoraAiConnectionState.value = RevoraAiConnectionState.Connected(
+                        liveTournamentsCount = data.liveTournamentsCount,
+                        liveChampionshipsCount = data.liveChampionshipsCount
+                    )
+                    _revoraAiMessages.value = _revoraAiMessages.value + RevoraAiMessageUiState(
+                        isUser = false,
+                        text = data.answer.trim(),
+                        language = responseLang,
+                        mode = data.mode,
+                        liveTournamentCount = data.liveTournamentsCount,
+                        liveChampionshipCount = data.liveChampionshipsCount
+                    )
+                } else {
+                    val err = res.exceptionOrNull()
+                    val code = (err as? SupabaseDataSource.RevoraAiBackendException)?.errorCode.orEmpty()
+                    val msg = err?.message ?: "Revora AI could not respond right now. Tap Retry."
+                    if (code in setOf("FUNCTION_NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN", "AI_PROVIDER_NOT_CONFIGURED", "NETWORK_UNAVAILABLE")) {
+                        _revoraAiConnectionState.value = RevoraAiConnectionState.Unavailable(
+                            reason = msg,
+                            isNotDeployed = code == "FUNCTION_NOT_FOUND"
+                        )
+                    }
+                    _revoraAiError.value = msg
+                }
+            } catch (e: Exception) {
+                _revoraAiError.value = e.message ?: "Unable to connect to Revora AI. Please try again."
+            } finally {
+                _isRevoraAiLoading.value = false
+            }
+        }
     }
 
     fun updateChatSearchQuery(query: String) {
@@ -2518,6 +2720,31 @@ class ArenaXViewModel(private val repository: ArenaXRepository) : ViewModel() {
                 postNotification(err)
                 onComplete(false, err)
             }
+        }
+    }
+
+    fun finalizeChampionshipRewards(
+        tournamentId: String,
+        onComplete: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            val res = repository.finalizeChampionshipRewards(tournamentId)
+            if (res.isSuccess) {
+                val report = res.getOrNull()
+                val msg = report?.message ?: "Championship finalized and winners credited!"
+                postNotification(msg)
+                onComplete(true, msg)
+            } else {
+                val err = res.exceptionOrNull()?.message ?: "Failed to finalize championship."
+                postNotification(err)
+                onComplete(false, err)
+            }
+        }
+    }
+
+    fun syncTeamRewardLedgers() {
+        viewModelScope.launch {
+            repository.syncTeamRewardLedgers()
         }
     }
 

@@ -92,8 +92,8 @@ fun JoinTournamentDialog(
     ) -> Unit
 ) {
     val appColors = LocalAppColors.current
-    val entryFeeAc = (tournament.entryFee * 10).toInt()
-    val userAvailableAc = (user.walletBalance * 10).toInt()
+    val entryFeeAc = kotlin.math.round(tournament.entryFee).toInt()
+    val userAvailableAc = kotlin.math.round(user.walletBalance).toInt()
     val isBalanceSufficient = userAvailableAc >= entryFeeAc
 
     var step by remember { mutableIntStateOf(1) } // 1: Participant details, 2: Payment/Review, 3: Processing
@@ -807,7 +807,7 @@ fun JoinTournamentDialog(
                             ) {
                                 Text(text = "Tournament Entry Fee", color = appColors.textSecondary, fontSize = 12.sp)
                                 Text(
-                                    text = if (tournament.entryFee == 0.0) "FREE (0 Coins)" else "$entryFeeAc Coins (₹${tournament.entryFee.toInt()})",
+                                    text = if (tournament.entryFee == 0.0) "FREE (0 AC)" else "$entryFeeAc AC (₹$entryFeeAc)",
                                     fontWeight = FontWeight.Bold,
                                     color = appColors.textPrimary
                                 )

@@ -21,10 +21,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +58,14 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.TournamentCard
 import com.example.ui.theme.LocalAppColors
 import com.example.ui.viewmodel.ArenaXViewModel
+
+private data class TournamentCategoryTab(
+    val statusValue: String,
+    val label: String,
+    val isMyMatches: Boolean,
+    val icon: ImageVector,
+    val testTag: String
+)
 
 @Composable
 fun TournamentsScreen(viewModel: ArenaXViewModel) {
@@ -74,6 +90,18 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
         } else {
             filteredTournaments
         }
+    }
+
+    val featuredTournament = remember(displayedTournaments) {
+        displayedTournaments.firstOrNull {
+            it.status.equals("OPEN", ignoreCase = true) ||
+                it.status.equals("REGISTRATION_OPEN", ignoreCase = true) ||
+                it.status.equals("ONGOING", ignoreCase = true)
+        } ?: displayedTournaments.firstOrNull()
+    }
+    val remainingTournaments = remember(displayedTournaments, featuredTournament) {
+        if (featuredTournament == null) emptyList()
+        else displayedTournaments.filter { it.id != featuredTournament.id }
     }
 
     val isOrganizerOrAdmin = currentUser?.role == "ORGANIZER" || currentUser?.role == "ADMIN"
@@ -109,14 +137,65 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 10.dp, bottom = 84.dp)
         ) {
-            item(key = "search_and_filters_header") {
+            item(key = "discover_tournaments_header") {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    // Figma Col 7: // Discover Tournaments Editorial Header
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "// ",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Black,
+                                color = appColors.primaryAction,
+                                fontSize = 22.sp
+                            )
+                        )
+                        Text(
+                            text = "Discover",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Black,
+                                color = appColors.textPrimary,
+                                fontSize = 22.sp
+                            )
+                        )
+                    }
+                    Text(
+                        text = "Tournaments",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            color = appColors.primaryAction,
+                            fontSize = 24.sp
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Compete. Win. Earn.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = appColors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     // Search Bar
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { viewModel.searchQuery.value = it },
-                        placeholder = { Text("Search competitive matches, map, mode...", color = appColors.textTertiary, fontSize = 13.sp) },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = appColors.primaryAction) },
+                        placeholder = {
+                            Text(
+                                "Search competitive matches, map, mode...",
+                                color = appColors.textTertiary,
+                                fontSize = 13.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = appColors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { viewModel.searchQuery.value = "" }) {
@@ -139,77 +218,121 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                         singleLine = true
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    // Primary Matches Categories (Section 8: All, Upcoming, Live, My Matches, Completed)
+                    // Primary Matches Categories (Icon-enhanced tabs matching Figma Col 7)
+                    val categories = listOf(
+                        TournamentCategoryTab("ALL", "All Matches", false, Icons.Default.EmojiEvents, "filter_chip_ALL"),
+                        TournamentCategoryTab("OPEN", "Upcoming", false, Icons.Default.CalendarMonth, "filter_chip_OPEN"),
+                        TournamentCategoryTab("ONGOING", "Live", false, Icons.Default.Sensors, "filter_chip_ONGOING"),
+                        TournamentCategoryTab("ALL", "My Matches (${joinedTournamentIds.size})", true, Icons.Default.ConfirmationNumber, "filter_chip_MY_MATCHES"),
+                        TournamentCategoryTab("COMPLETED", "Completed", false, Icons.Default.Verified, "filter_chip_COMPLETED")
+                    )
+
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val categories = listOf(
-                            Triple("ALL", "All Matches", false),
-                            Triple("OPEN", "Upcoming", false),
-                            Triple("ONGOING", "Live", false),
-                            Triple("ALL", "My Matches (${joinedTournamentIds.size})", true),
-                            Triple("COMPLETED", "Completed", false)
-                        )
-                        items(categories) { (statusVal, label, isMyMatchesTab) ->
-                            val selected = if (isMyMatchesTab) {
+                        items(categories, key = { it.testTag }) { tab ->
+                            val selected = if (tab.isMyMatches) {
                                 myMatchesOnly
                             } else {
-                                !myMatchesOnly && statusFilter == statusVal
+                                !myMatchesOnly && statusFilter == tab.statusValue
                             }
-                            FilterChip(
-                                label = label,
-                                isSelected = selected,
-                                testTag = if (isMyMatchesTab) "filter_chip_MY_MATCHES" else "filter_chip_$statusVal",
-                                onClick = {
-                                    myMatchesOnly = isMyMatchesTab
-                                    viewModel.statusFilter.value = statusVal
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        myMatchesOnly = tab.isMyMatches
+                                        viewModel.statusFilter.value = tab.statusValue
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                                    .testTag(tab.testTag),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = if (selected) appColors.primaryAction else appColors.textSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) appColors.textPrimary else appColors.textSecondary,
+                                            fontSize = 12.sp
+                                        ),
+                                        maxLines = 1
+                                    )
                                 }
-                            )
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(if (selected) 48.dp else 0.dp)
+                                        .height(2.dp)
+                                        .background(if (selected) appColors.primaryAction else Color.Transparent)
+                                )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(color = appColors.divider)
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Mode & Entry Fee Filters row
+                    // Mode & Entry Fee Filters strip
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         item {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Filters",
+                                tint = appColors.textTertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        item {
                             Text(
-                                text = "MODE:",
+                                text = "Mode:",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = appColors.textTertiary,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp
                                 )
                             )
                         }
-                        items(listOf("ALL", "SQUAD", "DUO", "SOLO")) { mode ->
+                        items(listOf("ALL" to "All", "SQUAD" to "Squad", "DUO" to "Duo", "SOLO" to "Solo")) { (modeKey, modeLabel) ->
                             FilterChip(
-                                label = mode,
-                                isSelected = modeFilter == mode,
-                                onClick = { viewModel.modeFilter.value = mode }
+                                label = modeLabel,
+                                isSelected = modeFilter == modeKey,
+                                testTag = if (modeKey == "ALL") "filter_chip_mode_ALL" else "filter_chip_$modeKey",
+                                onClick = { viewModel.modeFilter.value = modeKey }
                             )
                         }
 
                         item {
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "ENTRY:",
+                                text = "Entry:",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = appColors.textTertiary,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp
                                 )
                             )
                         }
-                        items(listOf("ALL", "FREE", "PAID")) { fee ->
+                        items(listOf("ALL" to "All", "FREE" to "Free", "PAID" to "Paid")) { (feeKey, feeLabel) ->
                             FilterChip(
-                                label = fee,
-                                isSelected = feeFilter == fee,
-                                onClick = { viewModel.feeFilter.value = fee }
+                                label = feeLabel,
+                                isSelected = feeFilter == feeKey,
+                                testTag = if (feeKey == "ALL") "filter_chip_fee_ALL" else "filter_chip_$feeKey",
+                                onClick = { viewModel.feeFilter.value = feeKey }
                             )
                         }
                     }
@@ -248,19 +371,69 @@ fun TournamentsScreen(viewModel: ArenaXViewModel) {
                     }
                 }
             } else {
-                items(
-                    items = displayedTournaments,
-                    key = { it.id }
-                ) { tournament ->
-                    TournamentCard(
-                        tournament = tournament,
-                        isJoined = joinedTournamentIds.contains(tournament.id),
-                        onCardClick = { viewModel.selectedTournamentForDetail.value = tournament },
-                        onJoinClick = { viewModel.tournamentToJoin.value = tournament }
-                    )
+                featuredTournament?.let { featured ->
+                    item(key = "section_featured_tournament_header") {
+                        DiscoverSectionHeading(title = "Featured Tournament")
+                    }
+                    item(key = featured.id) {
+                        TournamentCard(
+                            tournament = featured,
+                            isJoined = joinedTournamentIds.contains(featured.id),
+                            onCardClick = { viewModel.selectedTournamentForDetail.value = featured },
+                            onJoinClick = { viewModel.tournamentToJoin.value = featured },
+                            isHeroCard = true
+                        )
+                    }
+                }
+
+                if (remainingTournaments.isNotEmpty()) {
+                    item(key = "section_more_tournaments_header") {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        DiscoverSectionHeading(title = "More Tournaments")
+                    }
+                    items(
+                        items = remainingTournaments,
+                        key = { it.id }
+                    ) { tournament ->
+                        TournamentCard(
+                            tournament = tournament,
+                            isJoined = joinedTournamentIds.contains(tournament.id),
+                            onCardClick = { viewModel.selectedTournamentForDetail.value = tournament },
+                            onJoinClick = { viewModel.tournamentToJoin.value = tournament },
+                            isHeroCard = false
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DiscoverSectionHeading(title: String) {
+    val appColors = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "// ",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Black,
+                color = appColors.primaryAction,
+                fontSize = 16.sp
+            )
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                color = appColors.textPrimary,
+                fontSize = 16.sp
+            )
+        )
     }
 }
 
@@ -278,14 +451,15 @@ private fun FilterChip(
             .background(if (isSelected) appColors.primaryAction else appColors.surface)
             .border(1.dp, if (isSelected) appColors.primaryAction else appColors.border, RoundedCornerShape(8.dp))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 11.dp, vertical = 5.dp)
             .testTag(testTag)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
-                color = if (isSelected) Color.White else appColors.textSecondary
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) Color.White else appColors.textSecondary,
+                fontSize = 11.sp
             ),
             maxLines = 1
         )

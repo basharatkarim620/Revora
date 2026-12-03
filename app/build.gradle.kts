@@ -18,8 +18,8 @@ android {
     applicationId = "com.aistudio.revora.tqrvsm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 14
-    versionName = "1.2.5"
+    versionCode = 15
+    versionName = "1.2.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -332,10 +332,10 @@ tasks.register("exportRevoraReleaseArtifacts") {
     appVersionsDir.mkdirs()
 
     if (releaseApk.exists()) {
-      releaseApk.copyTo(File(appVersionsDir, "Revora-v1.2.5-release.apk"), overwrite = true)
+      releaseApk.copyTo(File(appVersionsDir, "Revora-v1.2.6-release.apk"), overwrite = true)
     }
     if (releaseAab.exists()) {
-      releaseAab.copyTo(File(appVersionsDir, "Revora-v1.2.5-release.aab"), overwrite = true)
+      releaseAab.copyTo(File(appVersionsDir, "Revora-v1.2.6-release.aab"), overwrite = true)
     }
   }
 }

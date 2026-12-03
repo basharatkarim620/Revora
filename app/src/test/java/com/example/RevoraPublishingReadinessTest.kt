@@ -84,13 +84,13 @@ class RevoraPublishingReadinessTest {
         assertEquals("CS 4v4", entity.mode)
         assertEquals("Best of 3 Series", entity.format)
         assertEquals("SQUAD", TournamentUtils.normalizeDatabaseGameMode(entity.mode))
-        assertEquals(50.0, entity.entryFee, 0.001)
-        assertEquals(500.0, entity.prizePool, 0.001)
-        assertEquals(2.0, entity.rewardPerKill, 0.001)
+        assertEquals(500.0, entity.entryFee, 0.001)
+        assertEquals(5000.0, entity.prizePool, 0.001)
+        assertEquals(20.0, entity.rewardPerKill, 0.001)
     }
 
     @Test
-    fun `Revora AC economy preserves 1 INR to 10 AC conversion and independent placement plus per-kill rewards`() {
+    fun `Revora AC economy preserves 1 INR to 1 AC conversion and independent placement plus per-kill rewards`() {
         val config = TournamentRewardConfig(
             enablePlacementRewards = true,
             placementRewards = mapOf(1 to 500, 2 to 300, 3 to 150),

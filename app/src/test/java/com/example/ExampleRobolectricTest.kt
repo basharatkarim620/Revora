@@ -178,12 +178,12 @@ class ExampleRobolectricTest {
             mode = "Squad",
             format = "Battle Royale",
             mapName = "Bermuda",
-            entryFee = 10.0,
-            prizePool = 100.0,
-            firstPrize = 50.0, // 500 AC
-            secondPrize = 30.0, // 300 AC
+            entryFee = 100.0,
+            prizePool = 1000.0,
+            firstPrize = 500.0, // 500 AC
+            secondPrize = 300.0, // 300 AC
             enablePerKillReward = true,
-            rewardPerKill = 2.0, // 20 AC per kill
+            rewardPerKill = 20.0, // 20 AC per kill
             rewardCapKills = 20,
             maxSlots = 12,
             registeredSlots = 1,
@@ -205,7 +205,7 @@ class ExampleRobolectricTest {
                     playerIgn = "AlphaOne",
                     playerUid = "100200300",
                     teammateIgnList = "",
-                    entryFeePaid = 10.0,
+                    entryFeePaid = 100.0,
                     paymentStatus = "COMPLETED",
                     transactionRef = "tx-ui-1",
                     registeredAt = System.currentTimeMillis(),
@@ -730,6 +730,7 @@ class ExampleRobolectricTest {
         )
 
         // 1. Verify persistent read receipts restore both underscore and :: keys across app restarts
+        com.example.data.remote.SupabaseConfig.clearConversationSeenForTesting()
         runBlocking {
             repo.syncChatReadReceipts(leaderId)
         }

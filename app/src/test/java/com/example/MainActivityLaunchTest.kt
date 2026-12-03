@@ -118,10 +118,10 @@ class TournamentDetailDialogRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // 1. Dynamic prize pool matches organiser configuration (₹300 1st place, no fake ₹180/₹75)
+        // 1. Dynamic prize pool matches organiser configuration (₹3000 1st place, 1 AC = ₹1)
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("text_total_prize_pool"), useUnmergedTree = true)
             .assertExists()
-        composeRule.onNode(androidx.compose.ui.test.hasText("Total: ₹300"), useUnmergedTree = true)
+        composeRule.onNode(androidx.compose.ui.test.hasText("Total: ₹3000"), useUnmergedTree = true)
             .assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_rank_1"), useUnmergedTree = true)
             .assertExists()
@@ -134,7 +134,7 @@ class TournamentDetailDialogRobolectricTest {
 
         // 2. Clean human-readable per-kill bounty without raw JSON
         composeRule.onNode(
-            androidx.compose.ui.test.hasText("Earn ₹5 for every confirmed kill. Maximum 40 kills."),
+            androidx.compose.ui.test.hasText("Earn ₹50 for every confirmed kill. Maximum 40 kills."),
             useUnmergedTree = true
         ).assertExists()
         composeRule.onNode(
@@ -204,14 +204,14 @@ class TournamentDetailDialogRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Verify 1st (₹500), 2nd (₹300), 3rd (₹200) + Per Kill (₹10) + Total (₹1000)
-        composeRule.onNode(androidx.compose.ui.test.hasText("Total: ₹1000"), useUnmergedTree = true).assertExists()
+        // Verify 1st (₹5000), 2nd (₹3000), 3rd (₹2000) + Per Kill (₹100) + Total (₹10000)
+        composeRule.onNode(androidx.compose.ui.test.hasText("Total: ₹10000"), useUnmergedTree = true).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_rank_1"), useUnmergedTree = true).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_rank_2"), useUnmergedTree = true).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_rank_3"), useUnmergedTree = true).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_per_kill"), useUnmergedTree = true).assertExists()
         composeRule.onNode(
-            androidx.compose.ui.test.hasText("Earn ₹10 for every confirmed kill. Maximum 25 kills."),
+            androidx.compose.ui.test.hasText("Earn ₹100 for every confirmed kill. Maximum 25 kills."),
             useUnmergedTree = true
         ).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("btn_dialog_join_tournament")).assertIsDisplayed()
@@ -240,7 +240,7 @@ class TournamentDetailDialogRobolectricTest {
         ).toEntity()
         composeRule.waitForIdle()
 
-        composeRule.onNode(androidx.compose.ui.test.hasText("Total: ₹600"), useUnmergedTree = true).assertExists()
+        composeRule.onNode(androidx.compose.ui.test.hasText("Total: ₹6000"), useUnmergedTree = true).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_rank_1"), useUnmergedTree = true).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_rank_2"), useUnmergedTree = true).assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasTestTag("prize_item_per_kill"), useUnmergedTree = true).assertDoesNotExist()

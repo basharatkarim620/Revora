@@ -9,7 +9,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,6 +39,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -43,8 +52,10 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Public
@@ -71,12 +82,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,9 +129,11 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.example.ui.components.PublicPlayerProfileDialog
+import com.example.ui.components.RevoraLogoMark
 import com.example.ui.components.RevoraNetworkImage
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.ElectricCyan
@@ -130,6 +145,7 @@ import com.example.ui.theme.StatusSuccess
 import com.example.ui.viewmodel.ArenaXViewModel
 import com.example.ui.viewmodel.ChatNavigationDestination
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -197,10 +213,16 @@ fun SquadAndChatScreen(viewModel: ArenaXViewModel) {
     val inspectedSquadForDetails by viewModel.inspectedSquadForDetails.collectAsState()
     val isLoadingSquadDetails by viewModel.isLoadingSquadDetails.collectAsState()
     val isUploadingImage by viewModel.isUploadingImage.collectAsState()
+    val revoraAiMessages by viewModel.revoraAiMessages.collectAsState()
+    val isRevoraAiLoading by viewModel.isRevoraAiLoading.collectAsState()
+    val revoraAiLanguage by viewModel.revoraAiLanguage.collectAsState()
+    val revoraAiConnectionState by viewModel.revoraAiConnectionState.collectAsState()
+    val revoraAiError by viewModel.revoraAiError.collectAsState()
     val context = LocalContext.current
 
     var chatInput by rememberSaveable { mutableStateOf("") }
     var ticketReplyInput by rememberSaveable { mutableStateOf("") }
+    var revoraAiInput by rememberSaveable { mutableStateOf("") }
 
     val localSentFriendRequests = remember { mutableStateListOf<String>() }
     val localAcceptedFriends = remember { mutableStateListOf<String>() }
@@ -709,7 +731,8 @@ fun SquadAndChatScreen(viewModel: ArenaXViewModel) {
                         viewModel.openGlobalChat()
                     },
                     onOpenPersonalChat = { viewModel.openPersonalChatList() },
-                    onOpenSquadChat = { viewModel.openSquadChatList() }
+                    onOpenSquadChat = { viewModel.openSquadChatList() },
+                    onOpenRevoraAi = { viewModel.openRevoraAiChat() }
                 )
             }
 
@@ -1315,6 +1338,29 @@ fun SquadAndChatScreen(viewModel: ArenaXViewModel) {
                     )
                 }
             }
+
+            ChatNavigationDestination.REVORA_AI -> {
+                RevoraAiChatFullScreen(
+                    playerIgn = selfIgn.ifBlank { currentUser?.username.orEmpty() }.ifBlank { "Player" },
+                    messages = revoraAiMessages,
+                    isLoading = isRevoraAiLoading,
+                    selectedLanguage = revoraAiLanguage,
+                    connectionState = revoraAiConnectionState,
+                    errorMessage = revoraAiError,
+                    textInput = revoraAiInput,
+                    onTextInputChange = { revoraAiInput = it },
+                    onLanguageChange = { viewModel.setRevoraAiLanguage(it) },
+                    onSendPrompt = { prompt ->
+                        viewModel.sendRevoraAiQuery(prompt)
+                        revoraAiInput = ""
+                    },
+                    onRetry = { viewModel.retryLastRevoraAiQuery() },
+                    onRetryConnection = { viewModel.verifyRevoraAiBackendConnection(force = true) },
+                    onClearConversation = { viewModel.clearRevoraAiConversation() },
+                    onBack = { viewModel.navigateBackInChat() },
+                    isKeyboardOpen = isKeyboardOpen
+                )
+            }
         }
     }
 
@@ -1618,13 +1664,15 @@ private fun ChatIndexScreen(
     onOpenFriendRequests: () -> Unit,
     onOpenGlobalChat: () -> Unit,
     onOpenPersonalChat: () -> Unit,
-    onOpenSquadChat: () -> Unit
+    onOpenSquadChat: () -> Unit,
+    onOpenRevoraAi: () -> Unit
 ) {
     val appColors = LocalAppColors.current
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag("chat_index_screen")
     ) {
@@ -1719,7 +1767,7 @@ private fun ChatIndexScreen(
             testTag = "card_chat_option_global"
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Card 2 — Personal Chat
         PrimaryChatOptionCard(
@@ -1731,7 +1779,7 @@ private fun ChatIndexScreen(
             testTag = "card_chat_option_personal"
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Card 3 — Squad Chat
         PrimaryChatOptionCard(
@@ -1741,6 +1789,21 @@ private fun ChatIndexScreen(
             unreadCount = unreadSquadCount,
             onClick = onOpenSquadChat,
             testTag = "card_chat_option_squad"
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Card 4 — Revora AI (Strictly inside Chat section, read-only esports & live assistant)
+        PrimaryChatOptionCard(
+            title = "Revora AI",
+            subtitle = "Free Fire coach & live tournament assistant",
+            icon = RevoraIcons.GlobalChat,
+            useRevoraLogo = true,
+            unreadCount = 0,
+            accentColor = ElectricCyan,
+            badgeText = "AI • EN/हिन्दी/Hinglish",
+            onClick = onOpenRevoraAi,
+            testTag = "card_chat_option_revora_ai"
         )
     }
 }
@@ -1752,9 +1815,13 @@ private fun PrimaryChatOptionCard(
     icon: ImageVector,
     unreadCount: Int,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    accentColor: Color? = null,
+    badgeText: String? = null,
+    useRevoraLogo: Boolean = false
 ) {
     val appColors = LocalAppColors.current
+    val resolvedAccent = accentColor ?: appColors.primaryAction
 
     Card(
         modifier = Modifier
@@ -1773,52 +1840,79 @@ private fun PrimaryChatOptionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(appColors.primaryAction.copy(alpha = 0.12f))
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (useRevoraLogo) appColors.cardElevated
+                            else appColors.primaryAction.copy(alpha = 0.14f)
+                        )
                         .border(
                             width = 1.dp,
-                            color = appColors.primaryAction.copy(alpha = 0.28f),
-                            shape = RoundedCornerShape(14.dp)
+                            color = (if (useRevoraLogo) ElectricCyan else appColors.primaryAction).copy(alpha = 0.32f),
+                            shape = CircleShape
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = appColors.primaryAction,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    if (useRevoraLogo) {
+                        RevoraLogoMark(sizeDp = 28)
+                    } else {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = appColors.primaryAction,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = appColors.textPrimary,
-                            fontSize = 16.sp
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = appColors.textPrimary,
+                                fontSize = 15.5.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!badgeText.isNullOrBlank()) {
+                            Surface(
+                                color = resolvedAccent.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.5.dp, resolvedAccent.copy(alpha = 0.4f))
+                            ) {
+                                Text(
+                                    text = badgeText,
+                                    color = resolvedAccent,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = appColors.textSecondary,
-                            fontSize = 13.sp
+                            fontSize = 12.5.sp
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1831,18 +1925,16 @@ private fun PrimaryChatOptionCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (unreadCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(appColors.primaryAction),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        color = appColors.primaryAction,
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
                             text = if (unreadCount > 99) "99+" else "$unreadCount",
                             color = Color.White,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
@@ -1851,7 +1943,7 @@ private fun PrimaryChatOptionCard(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "Open $title",
                     tint = appColors.textSecondary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -1893,6 +1985,7 @@ private fun GlobalChatFullScreen(
 ) {
     val appColors = LocalAppColors.current
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     var showGlobalMoreMenu by remember { mutableStateOf(false) }
 
     val chatImagePickerLauncher = rememberLauncherForActivityResult(
@@ -1913,11 +2006,18 @@ private fun GlobalChatFullScreen(
             .sortedBy { it.timestamp }
     }
 
-    LaunchedEffect(visibleMessages.size, isKeyboardOpen) {
-        if (visibleMessages.isNotEmpty()) {
-            listState.animateScrollToItem(visibleMessages.size - 1)
-        }
-    }
+    val lastMsgIsOwn = visibleMessages.lastOrNull()?.let { last ->
+        (currentUserId.isNotBlank() && last.senderId == currentUserId) ||
+            (currentUserIgn.isNotBlank() && last.senderName.equals(currentUserIgn, ignoreCase = true))
+    } ?: false
+
+    val isNearBottom = rememberChatSmartAutoScroll(
+        listState = listState,
+        itemCount = visibleMessages.size,
+        lastMessageIsOwn = lastMsgIsOwn,
+        isKeyboardOpen = isKeyboardOpen,
+        threadKey = "GLOBAL"
+    )
 
     Column(
         modifier = Modifier
@@ -1959,9 +2059,10 @@ private fun GlobalChatFullScreen(
 
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
-                            .background(appColors.primaryAction.copy(alpha = 0.12f)),
+                            .background(appColors.primaryAction.copy(alpha = 0.14f))
+                            .border(1.dp, appColors.primaryAction.copy(alpha = 0.3f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1985,15 +2086,19 @@ private fun GlobalChatFullScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isGlobalChatMuted) {
-                            Text(
-                                text = "Notifications muted",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = appColors.textSecondary,
-                                    fontSize = 10.sp
-                                )
-                            )
-                        }
+                        Text(
+                            text = if (isGlobalChatMuted) {
+                                "Community Channel • Muted"
+                            } else {
+                                "Community Channel • Live"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = if (isGlobalChatMuted) appColors.textSecondary else NeonGreen,
+                                fontSize = 10.5.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -2104,64 +2209,84 @@ private fun GlobalChatFullScreen(
                 }
             }
         } else {
-            LazyColumn(
-                state = listState,
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .testTag("global_chat_message_list"),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                itemsIndexed(visibleMessages, key = { _, m -> m.id }) { idx, msg ->
-                    val prevMsg = visibleMessages.getOrNull(idx - 1)
-                    val nextMsg = visibleMessages.getOrNull(idx + 1)
-                    val showDateSeparator = prevMsg == null || !isSameDay(prevMsg.timestamp, msg.timestamp)
-                    val isConsecutiveFromPrev = prevMsg != null &&
-                        !showDateSeparator &&
-                        !prevMsg.isSystemMessage &&
-                        !msg.isSystemMessage &&
-                        prevMsg.senderId == msg.senderId &&
-                        prevMsg.senderName.equals(msg.senderName, ignoreCase = true)
-                    val isConsecutiveToNext = nextMsg != null &&
-                        isSameDay(msg.timestamp, nextMsg.timestamp) &&
-                        !nextMsg.isSystemMessage &&
-                        !msg.isSystemMessage &&
-                        nextMsg.senderId == msg.senderId &&
-                        nextMsg.senderName.equals(msg.senderName, ignoreCase = true)
-                    val isOwnMessage = (currentUserId.isNotBlank() && msg.senderId == currentUserId) ||
-                        (currentUserIgn.isNotBlank() && msg.senderName.equals(currentUserIgn, ignoreCase = true))
-                    val isSending = msg.id in sendingMessageIds
-                    val isFailed = !isSending && failedMessages.any { it.id == msg.id }
-                    val uploadState = imageUploadStates[msg.id]
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp)
+                        .testTag("global_chat_message_list"),
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    itemsIndexed(visibleMessages, key = { _, m -> m.id }) { idx, msg ->
+                        val prevMsg = visibleMessages.getOrNull(idx - 1)
+                        val nextMsg = visibleMessages.getOrNull(idx + 1)
+                        val showDateSeparator = prevMsg == null || !isSameDay(prevMsg.timestamp, msg.timestamp)
+                        val isConsecutiveFromPrev = prevMsg != null &&
+                            !showDateSeparator &&
+                            !prevMsg.isSystemMessage &&
+                            !msg.isSystemMessage &&
+                            prevMsg.senderId == msg.senderId &&
+                            prevMsg.senderName.equals(msg.senderName, ignoreCase = true)
+                        val isConsecutiveToNext = nextMsg != null &&
+                            isSameDay(msg.timestamp, nextMsg.timestamp) &&
+                            !nextMsg.isSystemMessage &&
+                            !msg.isSystemMessage &&
+                            nextMsg.senderId == msg.senderId &&
+                            nextMsg.senderName.equals(msg.senderName, ignoreCase = true)
+                        val isOwnMessage = (currentUserId.isNotBlank() && msg.senderId == currentUserId) ||
+                            (currentUserIgn.isNotBlank() && msg.senderName.equals(currentUserIgn, ignoreCase = true))
+                        val isPrivilegedRole = msg.senderRole.trim().uppercase() in setOf("ADMIN", "SUPER_ADMIN", "ORGANIZER")
+                        val isSending = msg.id in sendingMessageIds
+                        val isFailed = !isSending && failedMessages.any { it.id == msg.id }
+                        val uploadState = imageUploadStates[msg.id]
 
-                    if (showDateSeparator) {
-                        ChatDateSeparator(timestamp = msg.timestamp)
+                        if (showDateSeparator) {
+                            ChatDateSeparator(timestamp = msg.timestamp)
+                        }
+
+                        ChatBubble(
+                            message = msg,
+                            isOwnMessage = isOwnMessage,
+                            showSenderHeader = (!isOwnMessage && !isConsecutiveFromPrev) ||
+                                (isOwnMessage && isPrivilegedRole && !isConsecutiveFromPrev),
+                            showAvatar = !isOwnMessage && !isConsecutiveFromPrev,
+                            isGroupedWithPrev = isConsecutiveFromPrev,
+                            isGroupedWithNext = isConsecutiveToNext,
+                            isSending = isSending,
+                            isFailed = isFailed,
+                            uploadProgress = uploadState?.progress,
+                            uploadStatusText = uploadState?.stageText,
+                            uploadErrorText = uploadState?.errorMessage,
+                            isAdminUser = isAdminUser,
+                            onRetry = { onRetryFailedMessage(msg.id) },
+                            onSenderClick = if (!isOwnMessage && msg.senderId.isNotBlank()) {
+                                { onOpenPublicProfile(msg.senderId) }
+                            } else null,
+                            onImageClick = { onOpenImageViewer(it) },
+                            onDeleteMessage = { onDeleteMessage(msg.id) },
+                            onAdminModerateMessage = { reason -> onAdminModerateMessage(msg.id, reason) },
+                            onViewSquadInvite = onViewSquadFromInvite,
+                            onRequestJoinSquadInvite = onRequestJoinSquadFromInvite
+                        )
                     }
+                }
 
-                    ChatBubble(
-                        message = msg,
-                        isOwnMessage = isOwnMessage,
-                        showSenderHeader = !isOwnMessage && !isConsecutiveFromPrev,
-                        showAvatar = !isOwnMessage && !isConsecutiveFromPrev,
-                        isGroupedWithPrev = isConsecutiveFromPrev,
-                        isGroupedWithNext = isConsecutiveToNext,
-                        isSending = isSending,
-                        isFailed = isFailed,
-                        uploadProgress = uploadState?.progress,
-                        uploadStatusText = uploadState?.stageText,
-                        uploadErrorText = uploadState?.errorMessage,
-                        isAdminUser = isAdminUser,
-                        onRetry = { onRetryFailedMessage(msg.id) },
-                        onSenderClick = if (!isOwnMessage && msg.senderId.isNotBlank()) {
-                            { onOpenPublicProfile(msg.senderId) }
-                        } else null,
-                        onImageClick = { onOpenImageViewer(it) },
-                        onDeleteMessage = { onDeleteMessage(msg.id) },
-                        onAdminModerateMessage = { reason -> onAdminModerateMessage(msg.id, reason) },
-                        onViewSquadInvite = onViewSquadFromInvite,
-                        onRequestJoinSquadInvite = onRequestJoinSquadFromInvite
+                if (!isNearBottom && visibleMessages.size > 4) {
+                    ChatJumpToLatestPill(
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(visibleMessages.size - 1)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 10.dp)
                     )
                 }
             }
@@ -2172,7 +2297,7 @@ private fun GlobalChatFullScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(appColors.background)
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.End
             ) {
                 OutlinedButton(
@@ -2180,7 +2305,7 @@ private fun GlobalChatFullScreen(
                     border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.height(28.dp).testTag("btn_global_invite_squad")
+                    modifier = Modifier.height(30.dp).testTag("btn_global_invite_squad")
                 ) {
                     Icon(Icons.Default.Groups, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -2190,31 +2315,38 @@ private fun GlobalChatFullScreen(
         }
 
         // Bottom Composer
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(appColors.background)
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+        Surface(
+            color = appColors.background,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            ChatComposerBar(
-                value = textInput,
-                onValueChange = onTextInputChange,
-                placeholderText = "Message Global Chat",
-                onSend = {
-                    if (textInput.isNotBlank()) {
-                        onSendMessage(textInput)
-                    }
-                },
-                isKeyboardOpen = isKeyboardOpen,
-                rowTestTag = "row_team_chat_composer",
-                inputTestTag = "input_team_chat",
-                sendButtonTestTag = "btn_send_team_message",
-                onAttachImageClick = {
-                    chatImagePickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = appColors.divider.copy(alpha = 0.7f), thickness = 0.5.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    ChatComposerBar(
+                        value = textInput,
+                        onValueChange = onTextInputChange,
+                        placeholderText = "Message Global Chat",
+                        onSend = {
+                            if (textInput.isNotBlank()) {
+                                onSendMessage(textInput)
+                            }
+                        },
+                        isKeyboardOpen = isKeyboardOpen,
+                        rowTestTag = "row_team_chat_composer",
+                        inputTestTag = "input_team_chat",
+                        sendButtonTestTag = "btn_send_team_message",
+                        onAttachImageClick = {
+                            chatImagePickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
                     )
                 }
-            )
+            }
         }
     }
 }
@@ -2395,6 +2527,11 @@ private fun PersonalChatListFullScreen(
                     }
                 }
             } else {
+                val safeConversations = remember(conversations) {
+                    conversations.distinctBy {
+                        "${it.channelId.trim()}|${it.peerUserId.trim()}|${it.peerIgn.trim().lowercase()}"
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2402,7 +2539,12 @@ private fun PersonalChatListFullScreen(
                         .testTag("personal_conversation_list"),
                     contentPadding = PaddingValues(top = 6.dp, bottom = 84.dp)
                 ) {
-                    items(conversations, key = { it.peerIgn.lowercase() }) { conv ->
+                    itemsIndexed(
+                        items = safeConversations,
+                        key = { idx, conv ->
+                            "pconv_${conv.channelId.trim().ifBlank { conv.peerUserId.trim() }.ifBlank { conv.peerIgn.trim() }}_$idx".lowercase()
+                        }
+                    ) { _, conv ->
                         GoogleMessagesConversationRow(
                             summary = conv,
                             onClick = { onOpenConversation(conv) }
@@ -2485,6 +2627,7 @@ private fun PersonalConversationFullScreen(
 ) {
     val appColors = LocalAppColors.current
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     var showDirectMoreMenu by remember { mutableStateOf(false) }
 
     val chatImagePickerLauncher = rememberLauncherForActivityResult(
@@ -2501,11 +2644,18 @@ private fun PersonalConversationFullScreen(
             .sortedBy { it.timestamp }
     }
 
-    LaunchedEffect(allMessages.size, isKeyboardOpen, peerIgn) {
-        if (allMessages.isNotEmpty()) {
-            listState.animateScrollToItem(allMessages.size - 1)
-        }
-    }
+    val lastMsgIsOwn = allMessages.lastOrNull()?.let { last ->
+        (currentUserId.isNotBlank() && last.senderId == currentUserId) ||
+            (currentUserIgn.isNotBlank() && last.senderName.equals(currentUserIgn, ignoreCase = true))
+    } ?: false
+
+    val isNearBottom = rememberChatSmartAutoScroll(
+        listState = listState,
+        itemCount = allMessages.size,
+        lastMessageIsOwn = lastMsgIsOwn,
+        isKeyboardOpen = isKeyboardOpen,
+        threadKey = "DIRECT_${peerIgn.lowercase()}"
+    )
 
     Column(
         modifier = Modifier
@@ -2849,64 +2999,83 @@ private fun PersonalConversationFullScreen(
                 }
             }
         } else {
-            LazyColumn(
-                state = listState,
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .testTag("personal_conversation_message_list"),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                itemsIndexed(allMessages, key = { _, m -> m.id }) { idx, msg ->
-                    val prevMsg = allMessages.getOrNull(idx - 1)
-                    val nextMsg = allMessages.getOrNull(idx + 1)
-                    val showDateSeparator = prevMsg == null || !isSameDay(prevMsg.timestamp, msg.timestamp)
-                    val isConsecutiveFromPrev = prevMsg != null &&
-                        !showDateSeparator &&
-                        !prevMsg.isSystemMessage &&
-                        !msg.isSystemMessage &&
-                        prevMsg.senderId == msg.senderId &&
-                        prevMsg.senderName.equals(msg.senderName, ignoreCase = true)
-                    val isConsecutiveToNext = nextMsg != null &&
-                        isSameDay(msg.timestamp, nextMsg.timestamp) &&
-                        !nextMsg.isSystemMessage &&
-                        !msg.isSystemMessage &&
-                        nextMsg.senderId == msg.senderId &&
-                        nextMsg.senderName.equals(msg.senderName, ignoreCase = true)
-                    val isOwnMessage = (currentUserId.isNotBlank() && msg.senderId == currentUserId) ||
-                        (currentUserIgn.isNotBlank() && msg.senderName.equals(currentUserIgn, ignoreCase = true))
-                    val isSending = msg.id in sendingMessageIds
-                    val isFailed = !isSending && failedMessages.any { it.id == msg.id }
-                    val uploadState = imageUploadStates[msg.id]
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp)
+                        .testTag("personal_conversation_message_list"),
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    itemsIndexed(allMessages, key = { _, m -> m.id }) { idx, msg ->
+                        val prevMsg = allMessages.getOrNull(idx - 1)
+                        val nextMsg = allMessages.getOrNull(idx + 1)
+                        val showDateSeparator = prevMsg == null || !isSameDay(prevMsg.timestamp, msg.timestamp)
+                        val isConsecutiveFromPrev = prevMsg != null &&
+                            !showDateSeparator &&
+                            !prevMsg.isSystemMessage &&
+                            !msg.isSystemMessage &&
+                            prevMsg.senderId == msg.senderId &&
+                            prevMsg.senderName.equals(msg.senderName, ignoreCase = true)
+                        val isConsecutiveToNext = nextMsg != null &&
+                            isSameDay(msg.timestamp, nextMsg.timestamp) &&
+                            !nextMsg.isSystemMessage &&
+                            !msg.isSystemMessage &&
+                            nextMsg.senderId == msg.senderId &&
+                            nextMsg.senderName.equals(msg.senderName, ignoreCase = true)
+                        val isOwnMessage = (currentUserId.isNotBlank() && msg.senderId == currentUserId) ||
+                            (currentUserIgn.isNotBlank() && msg.senderName.equals(currentUserIgn, ignoreCase = true))
+                        val isPrivilegedRole = msg.senderRole.trim().uppercase() in setOf("ADMIN", "SUPER_ADMIN", "ORGANIZER")
+                        val isSending = msg.id in sendingMessageIds
+                        val isFailed = !isSending && failedMessages.any { it.id == msg.id }
+                        val uploadState = imageUploadStates[msg.id]
 
-                    if (showDateSeparator) {
-                        ChatDateSeparator(timestamp = msg.timestamp)
+                        if (showDateSeparator) {
+                            ChatDateSeparator(timestamp = msg.timestamp)
+                        }
+
+                        ChatBubble(
+                            message = msg,
+                            isOwnMessage = isOwnMessage,
+                            showSenderHeader = !isOwnMessage && isPrivilegedRole && !isConsecutiveFromPrev,
+                            showAvatar = !isOwnMessage && !isConsecutiveFromPrev,
+                            isGroupedWithPrev = isConsecutiveFromPrev,
+                            isGroupedWithNext = isConsecutiveToNext,
+                            isSending = isSending,
+                            isFailed = isFailed,
+                            uploadProgress = uploadState?.progress,
+                            uploadStatusText = uploadState?.stageText,
+                            uploadErrorText = uploadState?.errorMessage,
+                            isAdminUser = isAdminUser,
+                            onRetry = { onRetryFailedMessage(msg.id) },
+                            onSenderClick = if (!isOwnMessage) {
+                                { onOpenPublicProfile(msg.senderId.ifBlank { peerUserId }, msg.senderName.ifBlank { peerIgn }) }
+                            } else null,
+                            onImageClick = { onOpenImageViewer(it) },
+                            onDeleteMessage = { onDeleteMessage(msg.id) },
+                            onAdminModerateMessage = { reason -> onAdminModerateMessage(msg.id, reason) },
+                            onViewSquadInvite = onViewSquadFromInvite,
+                            onRequestJoinSquadInvite = onRequestJoinSquadFromInvite
+                        )
                     }
+                }
 
-                    ChatBubble(
-                        message = msg,
-                        isOwnMessage = isOwnMessage,
-                        showSenderHeader = false,
-                        showAvatar = !isOwnMessage && !isConsecutiveFromPrev,
-                        isGroupedWithPrev = isConsecutiveFromPrev,
-                        isGroupedWithNext = isConsecutiveToNext,
-                        isSending = isSending,
-                        isFailed = isFailed,
-                        uploadProgress = uploadState?.progress,
-                        uploadStatusText = uploadState?.stageText,
-                        uploadErrorText = uploadState?.errorMessage,
-                        isAdminUser = isAdminUser,
-                        onRetry = { onRetryFailedMessage(msg.id) },
-                        onSenderClick = if (!isOwnMessage) {
-                            { onOpenPublicProfile(msg.senderId.ifBlank { peerUserId }, msg.senderName.ifBlank { peerIgn }) }
-                        } else null,
-                        onImageClick = { onOpenImageViewer(it) },
-                        onDeleteMessage = { onDeleteMessage(msg.id) },
-                        onAdminModerateMessage = { reason -> onAdminModerateMessage(msg.id, reason) },
-                        onViewSquadInvite = onViewSquadFromInvite,
-                        onRequestJoinSquadInvite = onRequestJoinSquadFromInvite
+                if (!isNearBottom && allMessages.size > 4) {
+                    ChatJumpToLatestPill(
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(allMessages.size - 1)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 10.dp)
                     )
                 }
             }
@@ -2917,7 +3086,7 @@ private fun PersonalConversationFullScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(appColors.background)
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.End
             ) {
                 OutlinedButton(
@@ -2925,7 +3094,7 @@ private fun PersonalConversationFullScreen(
                     border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    modifier = Modifier.height(28.dp).testTag("btn_direct_invite_squad")
+                    modifier = Modifier.height(30.dp).testTag("btn_direct_invite_squad")
                 ) {
                     Icon(Icons.Default.Groups, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -2939,31 +3108,38 @@ private fun PersonalConversationFullScreen(
             relationshipStatus != SupabaseConfig.FriendRelationshipStatus.BLOCKED_BY_ME &&
             relationshipStatus != SupabaseConfig.FriendRelationshipStatus.BLOCKED_BY_PEER
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(appColors.background)
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            Surface(
+                color = appColors.background,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                ChatComposerBar(
-                    value = textInput,
-                    onValueChange = onTextInputChange,
-                    placeholderText = "Message $peerIgn",
-                    onSend = {
-                        if (textInput.isNotBlank()) {
-                            onSendMessage(textInput)
-                        }
-                    },
-                    isKeyboardOpen = isKeyboardOpen,
-                    rowTestTag = "row_team_chat_composer",
-                    inputTestTag = "input_team_chat",
-                    sendButtonTestTag = "btn_send_team_message",
-                    onAttachImageClick = {
-                        chatImagePickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = appColors.divider.copy(alpha = 0.7f), thickness = 0.5.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        ChatComposerBar(
+                            value = textInput,
+                            onValueChange = onTextInputChange,
+                            placeholderText = "Message $peerIgn",
+                            onSend = {
+                                if (textInput.isNotBlank()) {
+                                    onSendMessage(textInput)
+                                }
+                            },
+                            isKeyboardOpen = isKeyboardOpen,
+                            rowTestTag = "row_team_chat_composer",
+                            inputTestTag = "input_team_chat",
+                            sendButtonTestTag = "btn_send_team_message",
+                            onAttachImageClick = {
+                                chatImagePickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
                         )
                     }
-                )
+                }
             }
         }
     }
@@ -3227,6 +3403,7 @@ private fun SquadConversationFullScreen(
 ) {
     val appColors = LocalAppColors.current
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     var showSquadMoreMenu by remember { mutableStateOf(false) }
 
     val chatImagePickerLauncher = rememberLauncherForActivityResult(
@@ -3243,11 +3420,18 @@ private fun SquadConversationFullScreen(
             .sortedBy { it.timestamp }
     }
 
-    LaunchedEffect(allMessages.size, isKeyboardOpen, activeTeam?.id) {
-        if (allMessages.isNotEmpty()) {
-            listState.animateScrollToItem(allMessages.size - 1)
-        }
-    }
+    val lastMsgIsOwn = allMessages.lastOrNull()?.let { last ->
+        (currentUserId.isNotBlank() && last.senderId == currentUserId) ||
+            (currentUserIgn.isNotBlank() && last.senderName.equals(currentUserIgn, ignoreCase = true))
+    } ?: false
+
+    val isNearBottom = rememberChatSmartAutoScroll(
+        listState = listState,
+        itemCount = allMessages.size,
+        lastMessageIsOwn = lastMsgIsOwn,
+        isKeyboardOpen = isKeyboardOpen,
+        threadKey = "SQUAD_${activeTeam?.id.orEmpty()}"
+    )
 
     Column(
         modifier = Modifier
@@ -3434,93 +3618,1057 @@ private fun SquadConversationFullScreen(
                 }
             }
         } else {
-            LazyColumn(
-                state = listState,
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .testTag("squad_conversation_message_list"),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                itemsIndexed(allMessages, key = { _, m -> m.id }) { idx, msg ->
-                    val prevMsg = allMessages.getOrNull(idx - 1)
-                    val nextMsg = allMessages.getOrNull(idx + 1)
-                    val showDateSeparator = prevMsg == null || !isSameDay(prevMsg.timestamp, msg.timestamp)
-                    val isConsecutiveFromPrev = prevMsg != null &&
-                        !showDateSeparator &&
-                        !prevMsg.isSystemMessage &&
-                        !msg.isSystemMessage &&
-                        prevMsg.senderId == msg.senderId &&
-                        prevMsg.senderName.equals(msg.senderName, ignoreCase = true)
-                    val isConsecutiveToNext = nextMsg != null &&
-                        isSameDay(msg.timestamp, nextMsg.timestamp) &&
-                        !nextMsg.isSystemMessage &&
-                        !msg.isSystemMessage &&
-                        nextMsg.senderId == msg.senderId &&
-                        nextMsg.senderName.equals(msg.senderName, ignoreCase = true)
-                    val isOwnMessage = (currentUserId.isNotBlank() && msg.senderId == currentUserId) ||
-                        (currentUserIgn.isNotBlank() && msg.senderName.equals(currentUserIgn, ignoreCase = true))
-                    val isSending = msg.id in sendingMessageIds
-                    val isFailed = !isSending && failedMessages.any { it.id == msg.id }
-                    val uploadState = imageUploadStates[msg.id]
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp)
+                        .testTag("squad_conversation_message_list"),
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    itemsIndexed(allMessages, key = { _, m -> m.id }) { idx, msg ->
+                        val prevMsg = allMessages.getOrNull(idx - 1)
+                        val nextMsg = allMessages.getOrNull(idx + 1)
+                        val showDateSeparator = prevMsg == null || !isSameDay(prevMsg.timestamp, msg.timestamp)
+                        val isConsecutiveFromPrev = prevMsg != null &&
+                            !showDateSeparator &&
+                            !prevMsg.isSystemMessage &&
+                            !msg.isSystemMessage &&
+                            prevMsg.senderId == msg.senderId &&
+                            prevMsg.senderName.equals(msg.senderName, ignoreCase = true)
+                        val isConsecutiveToNext = nextMsg != null &&
+                            isSameDay(msg.timestamp, nextMsg.timestamp) &&
+                            !nextMsg.isSystemMessage &&
+                            !msg.isSystemMessage &&
+                            nextMsg.senderId == msg.senderId &&
+                            nextMsg.senderName.equals(msg.senderName, ignoreCase = true)
+                        val isOwnMessage = (currentUserId.isNotBlank() && msg.senderId == currentUserId) ||
+                            (currentUserIgn.isNotBlank() && msg.senderName.equals(currentUserIgn, ignoreCase = true))
+                        val isPrivilegedRole = msg.senderRole.trim().uppercase() in setOf("ADMIN", "SUPER_ADMIN", "ORGANIZER")
+                        val isSending = msg.id in sendingMessageIds
+                        val isFailed = !isSending && failedMessages.any { it.id == msg.id }
+                        val uploadState = imageUploadStates[msg.id]
 
-                    if (showDateSeparator) {
-                        ChatDateSeparator(timestamp = msg.timestamp)
+                        if (showDateSeparator) {
+                            ChatDateSeparator(timestamp = msg.timestamp)
+                        }
+
+                        ChatBubble(
+                            message = msg,
+                            isOwnMessage = isOwnMessage,
+                            showSenderHeader = (!isOwnMessage && !isConsecutiveFromPrev) ||
+                                (isOwnMessage && isPrivilegedRole && !isConsecutiveFromPrev),
+                            showAvatar = !isOwnMessage && !isConsecutiveFromPrev,
+                            isGroupedWithPrev = isConsecutiveFromPrev,
+                            isGroupedWithNext = isConsecutiveToNext,
+                            isSending = isSending,
+                            isFailed = isFailed,
+                            uploadProgress = uploadState?.progress,
+                            uploadStatusText = uploadState?.stageText,
+                            uploadErrorText = uploadState?.errorMessage,
+                            isAdminUser = isAdminUser,
+                            onRetry = { onRetryFailedMessage(msg.id) },
+                            onSenderClick = if (!isOwnMessage && msg.senderId.isNotBlank()) {
+                                { onOpenPublicProfile(msg.senderId) }
+                            } else null,
+                            onImageClick = { onOpenImageViewer(it) },
+                            onDeleteMessage = { onDeleteMessage(msg.id) },
+                            onAdminModerateMessage = { reason -> onAdminModerateMessage(msg.id, reason) }
+                        )
                     }
+                }
 
-                    ChatBubble(
-                        message = msg,
-                        isOwnMessage = isOwnMessage,
-                        showSenderHeader = !isOwnMessage && !isConsecutiveFromPrev,
-                        showAvatar = !isOwnMessage && !isConsecutiveFromPrev,
-                        isGroupedWithPrev = isConsecutiveFromPrev,
-                        isGroupedWithNext = isConsecutiveToNext,
-                        isSending = isSending,
-                        isFailed = isFailed,
-                        uploadProgress = uploadState?.progress,
-                        uploadStatusText = uploadState?.stageText,
-                        uploadErrorText = uploadState?.errorMessage,
-                        isAdminUser = isAdminUser,
-                        onRetry = { onRetryFailedMessage(msg.id) },
-                        onSenderClick = if (!isOwnMessage && msg.senderId.isNotBlank()) {
-                            { onOpenPublicProfile(msg.senderId) }
-                        } else null,
-                        onImageClick = { onOpenImageViewer(it) },
-                        onDeleteMessage = { onDeleteMessage(msg.id) },
-                        onAdminModerateMessage = { reason -> onAdminModerateMessage(msg.id, reason) }
+                if (!isNearBottom && allMessages.size > 4) {
+                    ChatJumpToLatestPill(
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(allMessages.size - 1)
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 10.dp)
                     )
                 }
             }
         }
 
         // Bottom Composer
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(appColors.background)
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+        Surface(
+            color = appColors.background,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            ChatComposerBar(
-                value = textInput,
-                onValueChange = onTextInputChange,
-                placeholderText = activeTeam?.let { "Message ${it.name}" } ?: "Message Squad",
-                onSend = {
-                    if (textInput.isNotBlank()) {
-                        onSendMessage(textInput)
-                    }
-                },
-                isKeyboardOpen = isKeyboardOpen,
-                rowTestTag = "row_team_chat_composer",
-                inputTestTag = "input_team_chat",
-                sendButtonTestTag = "btn_send_team_message",
-                onAttachImageClick = {
-                    chatImagePickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = appColors.divider.copy(alpha = 0.7f), thickness = 0.5.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    ChatComposerBar(
+                        value = textInput,
+                        onValueChange = onTextInputChange,
+                        placeholderText = activeTeam?.let { "Message ${it.name}" } ?: "Message Squad",
+                        onSend = {
+                            if (textInput.isNotBlank()) {
+                                onSendMessage(textInput)
+                            }
+                        },
+                        isKeyboardOpen = isKeyboardOpen,
+                        rowTestTag = "row_team_chat_composer",
+                        inputTestTag = "input_team_chat",
+                        sendButtonTestTag = "btn_send_team_message",
+                        onAttachImageClick = {
+                            chatImagePickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
                     )
                 }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 4B. SHARED SMART AUTO-SCROLL & JUMP-TO-LATEST PILL + REVORA AI CHAT SCREEN
+// ============================================================================
+
+@Composable
+private fun rememberChatSmartAutoScroll(
+    listState: LazyListState,
+    itemCount: Int,
+    lastMessageIsOwn: Boolean,
+    isKeyboardOpen: Boolean,
+    threadKey: String
+): Boolean {
+    var hasDoneInitialScroll by remember(threadKey) { mutableStateOf(false) }
+    val isNearBottom by remember(listState) {
+        derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total == 0 || lastVisible >= (total - 3).coerceAtLeast(0)
+        }
+    }
+
+    LaunchedEffect(threadKey, itemCount) {
+        if (itemCount > 0 && !hasDoneInitialScroll) {
+            hasDoneInitialScroll = true
+            listState.scrollToItem(itemCount - 1)
+        } else if (itemCount > 0 && (isNearBottom || lastMessageIsOwn)) {
+            listState.animateScrollToItem(itemCount - 1)
+        }
+    }
+
+    LaunchedEffect(isKeyboardOpen) {
+        if (isKeyboardOpen && itemCount > 0 && isNearBottom) {
+            listState.animateScrollToItem(itemCount - 1)
+        }
+    }
+
+    return isNearBottom
+}
+
+@Composable
+private fun ChatJumpToLatestPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val appColors = LocalAppColors.current
+    Surface(
+        onClick = onClick,
+        color = appColors.cardElevated,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, appColors.primaryAction.copy(alpha = 0.55f)),
+        shadowElevation = 4.dp,
+        modifier = modifier.testTag("btn_chat_jump_to_latest")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = "Jump to latest",
+                tint = appColors.primaryAction,
+                modifier = Modifier.size(16.dp)
             )
+            Text(
+                text = "Latest",
+                color = appColors.textPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RevoraAiChatFullScreen(
+    playerIgn: String,
+    messages: List<ArenaXViewModel.RevoraAiMessageUiState>,
+    isLoading: Boolean,
+    selectedLanguage: String,
+    connectionState: ArenaXViewModel.RevoraAiConnectionState,
+    errorMessage: String?,
+    textInput: String,
+    onTextInputChange: (String) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onSendPrompt: (String) -> Unit,
+    onRetry: () -> Unit,
+    onRetryConnection: () -> Unit,
+    onClearConversation: () -> Unit,
+    onBack: () -> Unit,
+    isKeyboardOpen: Boolean
+) {
+    val appColors = LocalAppColors.current
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val normalizedLang = selectedLanguage.trim().uppercase()
+    val isHindi = normalizedLang == "HI"
+    val isHinglish = normalizedLang == "HINGLISH"
+    val isAuto = normalizedLang == "AUTO" || (normalizedLang != "EN" && !isHindi && !isHinglish)
+
+    val suggestedQuestions = remember(normalizedLang) {
+        when (normalizedLang) {
+            "HI" -> listOf(
+                "अभी कौन से Revora टूर्नामेंट लाइव हैं?",
+                "मेरा अगला मैच कब है?",
+                "BR Squad में Rusher और IGL कैसे खेलें?",
+                "Clash Squad 4v4 जीतने के टिप्स बताओ",
+                "Sniper और Support प्लेयर के लिए बेस्ट गाइड",
+                "Revora पॉइंट्स टेबल और टाई-ब्रेकर नियम समझाओ"
+            )
+            "HINGLISH" -> listOf(
+                "Mera next match kab hai?",
+                "Abhi kaunse Revora tournaments live hain?",
+                "BR Squad me best rush strategy kya hai?",
+                "Clash Squad 4v4 economy aur gloo wall tips",
+                "Sniper aur Support role kaise play karein?",
+                "Revora points table aur tie-breaker rules samjhao"
+            )
+            "EN" -> listOf(
+                "What Revora tournaments & championships are live?",
+                "When is my next registered match?",
+                "BR Squad Rusher & IGL rotation tips",
+                "Clash Squad 4v4 economy & gloo wall guide",
+                "Sniper & Support role tips for Duo & Squad",
+                "Explain Revora points table & tie-breakers"
+            )
+            else -> listOf(
+                "Mera next match kab hai?",
+                "What Revora tournaments & championships are live?",
+                "Best rush strategy kya hai?",
+                "Clash Squad 4v4 economy & gloo wall guide",
+                "अभी कौन से Revora टूर्नामेंट लाइव हैं?",
+                "Explain Revora points table & tie-breakers"
+            )
+        }
+    }
+
+    val listItemCount = messages.size + (if (isLoading) 1 else 0) + (if (!errorMessage.isNullOrBlank()) 1 else 0)
+    val lastIsUser = messages.lastOrNull()?.isUser == true && !isLoading && errorMessage.isNullOrBlank()
+    val isNearBottom = rememberChatSmartAutoScroll(
+        listState = listState,
+        itemCount = listItemCount,
+        lastMessageIsOwn = lastIsUser,
+        isKeyboardOpen = isKeyboardOpen,
+        threadKey = "REVORA_AI"
+    )
+
+    val statusDotColor = when (connectionState) {
+        is ArenaXViewModel.RevoraAiConnectionState.Connected -> NeonGreen
+        is ArenaXViewModel.RevoraAiConnectionState.Checking -> FlameYellow
+        is ArenaXViewModel.RevoraAiConnectionState.Unavailable -> CrimsonRed
+        ArenaXViewModel.RevoraAiConnectionState.Unverified -> appColors.textTertiary
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(appColors.background)
+            .testTag("revora_ai_chat_fullscreen")
+    ) {
+        // Sleek Esports Top Bar
+        Surface(
+            color = appColors.surface,
+            border = BorderStroke(0.5.dp, appColors.divider),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
+                                .testTag("btn_back_from_revora_ai")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Chat",
+                                tint = appColors.textPrimary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Box(modifier = Modifier.size(40.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .align(Alignment.Center)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(appColors.cardElevated)
+                                    .border(1.dp, appColors.border, RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                RevoraLogoMark(sizeDp = 28)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .align(Alignment.BottomEnd)
+                                    .clip(CircleShape)
+                                    .background(statusDotColor)
+                                    .border(1.5.dp, appColors.surface, CircleShape)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Revora AI",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Black,
+                                    color = appColors.textPrimary,
+                                    fontSize = 17.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    isHindi -> "रीड-ओनली Free Fire कोच"
+                                    isHinglish -> "Read-Only Free Fire Coach"
+                                    else -> "Read-Only Esports Coach"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = appColors.textSecondary,
+                                    fontSize = 11.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (messages.isNotEmpty()) {
+                        IconButton(
+                            onClick = onClearConversation,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
+                                .testTag("btn_revora_ai_clear")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = "Clear AI Conversation",
+                                tint = appColors.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Segmented Language Switcher (Auto / EN / Hinglish / हिन्दी)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val langOptions = listOf(
+                        Triple("AUTO", "Auto", "btn_revora_ai_lang_auto"),
+                        Triple("EN", "EN", "btn_revora_ai_lang_en"),
+                        Triple("HINGLISH", "Hinglish", "btn_revora_ai_lang_hinglish"),
+                        Triple("HI", "हिन्दी", "btn_revora_ai_lang_hi")
+                    )
+                    langOptions.forEach { (code, label, tag) ->
+                        val isSelected = when (code) {
+                            "AUTO" -> isAuto
+                            "EN" -> normalizedLang == "EN"
+                            "HINGLISH" -> isHinglish
+                            "HI" -> isHindi
+                            else -> false
+                        }
+                        Surface(
+                            onClick = { onLanguageChange(code) },
+                            color = if (isSelected) appColors.primaryAction else appColors.cardElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isSelected) appColors.primaryAction else appColors.border
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(tag)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) Color.White else appColors.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Honest Backend Connection Banner (never claims Connected unless verified via backend)
+        val (bannerBg, bannerBorder, bannerTextColor, bannerText) = when (connectionState) {
+            is ArenaXViewModel.RevoraAiConnectionState.Connected -> {
+                val label = if (isHindi) {
+                    "लाइव Revora टूर्नामेंट डेटा से जुड़ा • Read-only"
+                } else {
+                    "Connected to live Revora tournament data • Read-only"
+                }
+                listOf(
+                    NeonGreen.copy(alpha = 0.08f),
+                    NeonGreen.copy(alpha = 0.28f),
+                    NeonGreen,
+                    label
+                )
+            }
+            is ArenaXViewModel.RevoraAiConnectionState.Checking,
+            ArenaXViewModel.RevoraAiConnectionState.Unverified -> {
+                val label = when {
+                    isHindi -> "लाइव Revora बैकएंड की जाँच हो रही है..."
+                    isHinglish -> "Live Revora backend verify ho raha hai..."
+                    else -> "Verifying live Revora backend..."
+                }
+                listOf(
+                    appColors.surface,
+                    appColors.divider,
+                    appColors.textSecondary,
+                    label
+                )
+            }
+            is ArenaXViewModel.RevoraAiConnectionState.Unavailable -> {
+                listOf(
+                    FlameYellow.copy(alpha = 0.10f),
+                    FlameYellow.copy(alpha = 0.35f),
+                    FlameYellow,
+                    connectionState.reason
+                )
+            }
+        }
+        Surface(
+            color = bannerBg as Color,
+            border = BorderStroke(0.5.dp, bannerBorder as Color),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("revora_ai_connection_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(bannerTextColor as Color)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = bannerText as String,
+                    color = if (connectionState is ArenaXViewModel.RevoraAiConnectionState.Unavailable) {
+                        appColors.textPrimary
+                    } else {
+                        appColors.textSecondary
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (connectionState is ArenaXViewModel.RevoraAiConnectionState.Unavailable) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        onClick = onRetryConnection,
+                        color = FlameYellow.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(0.8.dp, FlameYellow.copy(alpha = 0.5f)),
+                        modifier = Modifier.testTag("btn_revora_ai_verify_retry")
+                    ) {
+                        Text(
+                            text = "Retry",
+                            color = FlameYellow,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (messages.isEmpty() && !isLoading && errorMessage == null) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 22.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(appColors.surface)
+                            .border(1.dp, appColors.border, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RevoraLogoMark(sizeDp = 30)
+                    }
+                    Column {
+                        Text(
+                            text = when {
+                                isHindi -> "नमस्ते $playerIgn! मैं Revora AI हूँ 👋"
+                                isHinglish -> "Hey, I'm Revora AI 👋"
+                                else -> "Hey, I'm Revora AI 👋"
+                            },
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Black,
+                                color = appColors.textPrimary,
+                                fontSize = 20.sp
+                            )
+                        )
+                        Text(
+                            text = "Esports Assistant • Free Fire Coach",
+                            color = appColors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = when {
+                        isHindi -> "BR/CS, Solo/Duo/Squad, Rusher, Support, IGL, Sniper टिप्स और लाइव Revora टूर्नामेंट के बारे में पूछें।"
+                        isHinglish -> "Your esports assistant for Free Fire. I can help with tactics, match updates, tournaments, strategies, and more."
+                        else -> "Your esports assistant for Free Fire. Ask for tactics (Solo, Duo, Squad, BR, CS, Rusher, Support, IGL, Sniper) or live Revora tournament updates."
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = appColors.textSecondary,
+                        lineHeight = 19.sp,
+                        fontSize = 13.sp
+                    )
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = if (isHindi) "सुझाए गए सवाल" else "TRY ASKING",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = appColors.textTertiary,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    suggestedQuestions.forEachIndexed { idx, suggestion ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSendPrompt(suggestion) }
+                                .padding(horizontal = 6.dp, vertical = 10.dp)
+                                .testTag("chip_revora_ai_suggestion_$idx"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = appColors.primaryAction,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = suggestion,
+                                color = appColors.textPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (idx < suggestedQuestions.lastIndex) {
+                            HorizontalDivider(color = appColors.divider.copy(alpha = 0.5f), thickness = 0.5.dp)
+                        }
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp)
+                        .testTag("revora_ai_message_list"),
+                    contentPadding = PaddingValues(vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(messages, key = { _, m -> m.id }) { _, aiMsg ->
+                        RevoraAiBubble(message = aiMsg)
+                    }
+
+                    if (isLoading) {
+                        item(key = "revora_ai_loading") {
+                            RevoraAiTypingIndicatorRow(
+                                label = when {
+                                    isHindi -> "लाइव डेटा व रणनीति देख रहा हूँ..."
+                                    isHinglish -> "Checking live Revora data..."
+                                    else -> "Thinking..."
+                                }
+                            )
+                        }
+                    }
+
+                    if (!errorMessage.isNullOrBlank()) {
+                        item(key = "revora_ai_error") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .testTag("revora_ai_error_card"),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(appColors.surface)
+                                            .border(1.dp, appColors.border, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        RevoraLogoMark(sizeDp = 18)
+                                    }
+                                    Text(
+                                        text = "Revora AI",
+                                        color = appColors.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.5.sp
+                                    )
+                                }
+                                Column(modifier = Modifier.padding(start = 34.dp)) {
+                                    Text(
+                                        text = errorMessage,
+                                        color = appColors.textSecondary,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onRetry() }
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .testTag("btn_revora_ai_retry"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Retry",
+                                            tint = appColors.primaryAction,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Retry",
+                                            color = appColors.primaryAction,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!isNearBottom && listItemCount > 0) {
+                    ChatJumpToLatestPill(
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem((listItemCount - 1).coerceAtLeast(0))
+                            }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 10.dp)
+                    )
+                }
+            }
+        }
+
+        // Quick-prompt horizontal strip when in active conversation and keyboard is closed
+        if (messages.isNotEmpty() && !isKeyboardOpen) {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(appColors.background)
+                    .padding(vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(suggestedQuestions.take(4)) { idx, quickPrompt ->
+                    Surface(
+                        onClick = { if (!isLoading) onSendPrompt(quickPrompt) },
+                        color = appColors.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, appColors.border),
+                        modifier = Modifier.testTag("chip_revora_ai_quick_$idx")
+                    ) {
+                        Text(
+                            text = quickPrompt,
+                            color = appColors.textSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bottom Composer
+        Surface(
+            color = appColors.background,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = appColors.divider.copy(alpha = 0.7f), thickness = 0.5.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    ChatComposerBar(
+                        value = textInput,
+                        onValueChange = onTextInputChange,
+                        placeholderText = when {
+                            isHindi -> "Revora AI से कुछ भी पूछें..."
+                            isHinglish -> "Ask Revora AI anything..."
+                            else -> "Ask Revora AI anything..."
+                        },
+                        onSend = {
+                            if (textInput.isNotBlank() && !isLoading) {
+                                onSendPrompt(textInput)
+                            }
+                        },
+                        isKeyboardOpen = isKeyboardOpen,
+                        rowTestTag = "row_revora_ai_composer",
+                        inputTestTag = "input_revora_ai",
+                        sendButtonTestTag = "btn_send_revora_ai",
+                        onAttachImageClick = null
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RevoraAiTypingIndicatorRow(label: String) {
+    val appColors = LocalAppColors.current
+    var activeDot by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(260L)
+            activeDot = (activeDot + 1) % 3
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .testTag("revora_ai_loading_indicator"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(appColors.surface)
+                .border(1.dp, appColors.border, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            RevoraLogoMark(sizeDp = 18)
+        }
+        Text(
+            text = "Revora AI",
+            color = appColors.textPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.5.sp
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (idx in 0 until 3) {
+                val alpha = if (activeDot == idx) 1f else 0.3f
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .graphicsLayer { this.alpha = alpha }
+                        .clip(CircleShape)
+                        .background(appColors.primaryAction)
+                )
+            }
+        }
+        Text(
+            text = label,
+            color = appColors.textTertiary,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+private fun RevoraAiBubble(message: ArenaXViewModel.RevoraAiMessageUiState) {
+    val appColors = LocalAppColors.current
+    val timeStr = remember(message.timestamp) {
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(message.timestamp))
+    }
+
+    if (message.isUser) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val maxBubbleWidth = (maxWidth * 0.78f).coerceIn(180.dp, 440.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Surface(
+                    modifier = Modifier.widthIn(min = 72.dp, max = maxBubbleWidth),
+                    color = appColors.primaryAction,
+                    shape = RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = 18.dp,
+                        bottomEnd = 6.dp
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                lineHeight = 19.sp
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(
+                            modifier = Modifier.align(Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = timeStr,
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 9.5.sp
+                            )
+                            Icon(
+                                imageVector = RevoraIcons.MessageSent,
+                                contentDescription = "Sent",
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        // Open Editorial Assistant Layout matching Figma Col 6
+        val lines = remember(message.text) {
+            message.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        val hasStructuredSteps = lines.size > 1 && lines.any { line ->
+            Regex("^\\d+[.)]\\s+.*").matches(line) || line.startsWith("Pro Tip:", ignoreCase = true)
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(appColors.surface)
+                        .border(1.dp, appColors.border, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    RevoraLogoMark(sizeDp = 18)
+                }
+                Text(
+                    text = "Revora AI",
+                    color = appColors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp
+                )
+                Text(
+                    text = timeStr,
+                    color = appColors.textTertiary,
+                    fontSize = 10.5.sp
+                )
+                if (message.liveTournamentCount > 0 || message.liveChampionshipCount > 0) {
+                    Text(
+                        text = "• Live Sync",
+                        color = NeonGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(start = 34.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!hasStructuredSteps) {
+                    Text(
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = appColors.textPrimary,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                    )
+                } else {
+                    val stepRegex = remember { Regex("^(\\d+)[.)]\\s+(.*)$") }
+                    lines.forEach { line ->
+                        val stepMatch = stepRegex.find(line)
+                        when {
+                            stepMatch != null -> {
+                                val stepNum = stepMatch.groupValues[1]
+                                val stepBody = stepMatch.groupValues[2]
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(appColors.primaryAction.copy(alpha = 0.18f))
+                                            .border(0.75.dp, appColors.primaryAction.copy(alpha = 0.45f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = stepNum,
+                                            color = appColors.primaryAction,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                    Text(
+                                        text = stepBody,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            color = appColors.textPrimary,
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 19.sp
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            line.startsWith("Pro Tip:", ignoreCase = true) -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(appColors.primaryAction.copy(alpha = 0.10f))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = line,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            color = ElectricCyan,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 13.sp,
+                                            lineHeight = 18.sp
+                                        )
+                                    )
+                                }
+                            }
+                            else -> {
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = appColors.textPrimary,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -3551,12 +4699,22 @@ private fun ChatSearchFullScreen(
     val cleanQuery = query.trim()
 
     val matchingConversations = remember(conversations, cleanQuery) {
-        if (cleanQuery.isBlank()) conversations
+        val base = if (cleanQuery.isBlank()) conversations
         else conversations.filter { conv ->
             conv.peerIgn.contains(cleanQuery, ignoreCase = true) ||
                 conv.peerUid.contains(cleanQuery, ignoreCase = true) ||
                 conv.lastMessageText.contains(cleanQuery, ignoreCase = true)
         }
+        base.distinctBy {
+            "${it.channelId.trim()}|${it.peerUserId.trim()}|${it.peerIgn.trim().lowercase()}"
+        }
+    }
+
+    val safeSentRequests = remember(sentRequests) {
+        sentRequests
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
     }
 
     val matchingPlayers = remember(knownPlayers, cleanQuery, acceptedFriends, sentRequests, incomingRequests) {
@@ -3578,7 +4736,9 @@ private fun ChatSearchFullScreen(
                     val isBlocked = SupabaseConfig.isUserBlockedEitherWay(player.userId, player.ign)
                     !isFriend && !isPending && !isBlocked
                 }
-                .distinctBy { it.userId.ifBlank { it.ign }.lowercase() }
+                .distinctBy {
+                    it.userId.trim().ifBlank { "${it.ign.trim()}_${it.uid.trim()}" }.lowercase()
+                }
                 .take(25)
         } else {
             knownPlayers
@@ -3587,7 +4747,9 @@ private fun ChatSearchFullScreen(
                         player.uid.contains(cleanQuery, ignoreCase = true) ||
                         player.squadName.contains(cleanQuery, ignoreCase = true)
                 }
-                .distinctBy { it.userId.ifBlank { it.ign }.lowercase() }
+                .distinctBy {
+                    it.userId.trim().ifBlank { "${it.ign.trim()}_${it.uid.trim()}" }.lowercase()
+                }
                 .sortedWith(
                     compareByDescending<DirectoryPlayerPreview> { it.ign.equals(cleanQuery, ignoreCase = true) }
                         .thenByDescending { it.ign.startsWith(cleanQuery, ignoreCase = true) }
@@ -3765,10 +4927,10 @@ private fun ChatSearchFullScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (sentRequests.isNotEmpty()) {
+                if (safeSentRequests.isNotEmpty()) {
                     item(key = "header_friend_requests_search") {
                         Text(
-                            text = "FRIEND REQUESTS (${sentRequests.size})",
+                            text = "FRIEND REQUESTS (${safeSentRequests.size})",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Black,
                                 color = appColors.primaryAction,
@@ -3776,7 +4938,10 @@ private fun ChatSearchFullScreen(
                             )
                         )
                     }
-                    items(sentRequests, key = { "req_search_${it.lowercase()}" }) { reqIgn ->
+                    itemsIndexed(
+                        items = safeSentRequests,
+                        key = { idx, reqIgn -> "req_search_${reqIgn.lowercase()}_$idx" }
+                    ) { _, reqIgn ->
                         val reqPreview = knownPlayers.firstOrNull { it.ign.equals(reqIgn, ignoreCase = true) }
                         Card(
                             modifier = Modifier
@@ -3845,7 +5010,12 @@ private fun ChatSearchFullScreen(
                             )
                         )
                     }
-                    items(matchingConversations, key = { "conv_${it.peerIgn.lowercase()}" }) { conv ->
+                    itemsIndexed(
+                        items = matchingConversations,
+                        key = { idx, conv ->
+                            "conv_${conv.channelId.trim().ifBlank { conv.peerUserId.trim() }.ifBlank { conv.peerIgn.trim() }}_$idx".lowercase()
+                        }
+                    ) { _, conv ->
                         GoogleMessagesConversationRow(
                             summary = conv,
                             onClick = { onOpenPersonalConversation(conv.peerIgn, conv.peerUserId) }
@@ -3869,7 +5039,12 @@ private fun ChatSearchFullScreen(
                             )
                         )
                     }
-                    items(matchingPlayers, key = { "player_${it.ign.lowercase()}" }) { player ->
+                    itemsIndexed(
+                        items = matchingPlayers,
+                        key = { idx, player ->
+                            "player_${player.userId.trim().ifBlank { "uid_${player.uid.trim()}_${player.ign.trim()}" }}_$idx".lowercase()
+                        }
+                    ) { _, player ->
                         val isFriend = acceptedFriends.any { it.equals(player.ign, ignoreCase = true) }
                         val isOutgoingPending = sentRequests.any { it.equals(player.ign, ignoreCase = true) }
                         val isIncomingPending = incomingRequests.any { it.equals(player.ign, ignoreCase = true) }
@@ -4149,22 +5324,22 @@ private fun ChatDateSeparator(timestamp: Long) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = appColors.surface,
+            color = appColors.cardElevated,
             border = BorderStroke(0.5.dp, appColors.border),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(14.dp)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = appColors.textSecondary,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 10.sp
+                    fontSize = 10.5.sp
                 ),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
         }
     }
@@ -4539,10 +5714,15 @@ private fun ChatBubble(
             }
         }
     } else {
+        val normalizedRole = message.senderRole.trim().uppercase()
+        val isAdminRole = normalizedRole == "ADMIN" || normalizedRole == "SUPER_ADMIN"
+        val isOrganizerRole = normalizedRole == "ORGANIZER"
+        val isLeaderRole = normalizedRole == "LEADER"
+
         val bubbleBg = when {
-            message.isDeleted -> appColors.surface.copy(alpha = 0.5f)
+            message.isDeleted -> appColors.surface.copy(alpha = 0.55f)
             isOwnMessage -> appColors.primaryAction
-            message.senderRole == "ADMIN" -> CrimsonRed.copy(alpha = 0.12f)
+            isAdminRole -> appColors.cardElevated
             else -> appColors.surface
         }
         val bubbleTextColor = when {
@@ -4550,7 +5730,11 @@ private fun ChatBubble(
             isOwnMessage -> Color.White
             else -> appColors.textPrimary
         }
-        val subTextColor = if (isOwnMessage && !message.isDeleted) Color.White.copy(alpha = 0.82f) else appColors.textTertiary
+        val subTextColor = if (isOwnMessage && !message.isDeleted) {
+            Color.White.copy(alpha = 0.85f)
+        } else {
+            appColors.textTertiary
+        }
 
         val bubbleShape = RoundedCornerShape(
             topStart = if (!isOwnMessage && isGroupedWithPrev) 5.dp else 18.dp,
@@ -4559,86 +5743,132 @@ private fun ChatBubble(
             bottomEnd = if (isOwnMessage && isGroupedWithNext) 5.dp else 18.dp
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = if (isGroupedWithPrev) 1.dp else 4.dp),
-            horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            if (!isOwnMessage) {
-                if (showAvatar) {
-                    Box(
-                        modifier = if (onSenderClick != null) Modifier.clickable { onSenderClick() } else Modifier
-                    ) {
-                        RevoraAvatarImage(
-                            rawAvatarUrl = SupabaseConfig.getUserAvatar(message.senderId, message.senderName),
-                            userId = message.senderId,
-                            ignOrName = message.senderName.ifBlank { "Player" },
-                            sizeDp = 28.dp
-                        )
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(28.dp))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-
-            Box {
-                Surface(
-                    modifier = Modifier
-                        .widthIn(min = 84.dp, max = 292.dp)
-                        .then(
-                            if (isFailed && onRetry != null) Modifier.clickable { onRetry() }
-                            else if (!message.isDeleted && (isOwnMessage || isAdminUser)) Modifier.combinedClickable(
-                                onClick = { showContextMenu = true },
-                                onLongClick = { showContextMenu = true }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val maxBubbleWidth = (maxWidth * 0.78f).coerceIn(220.dp, 460.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (isGroupedWithPrev) 2.dp else 7.dp),
+                horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start,
+                verticalAlignment = Alignment.Top
+            ) {
+                if (!isOwnMessage) {
+                    if (showAvatar) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .then(if (onSenderClick != null) Modifier.clickable { onSenderClick() } else Modifier)
+                        ) {
+                            RevoraAvatarImage(
+                                rawAvatarUrl = SupabaseConfig.getUserAvatar(message.senderId, message.senderName),
+                                userId = message.senderId,
+                                ignOrName = message.senderName.ifBlank { "Player" },
+                                sizeDp = 30.dp,
+                                borderColor = when {
+                                    isAdminRole -> appColors.primaryAction.copy(alpha = 0.65f)
+                                    isOrganizerRole -> ElectricCyan
+                                    else -> appColors.border
+                                }
                             )
-                            else Modifier
-                        ),
-                    color = bubbleBg,
-                    border = if (isOwnMessage && !message.isDeleted) null else BorderStroke(
-                        1.dp,
-                        if (message.senderRole == "ADMIN") CrimsonRed.copy(alpha = 0.4f) else appColors.border
-                    ),
-                    shape = bubbleShape
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        if (showSenderHeader) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = if (onSenderClick != null) Modifier.clickable { onSenderClick() } else Modifier
-                            ) {
-                                Text(
-                                    text = message.senderName.ifBlank { "Player" },
-                                    fontWeight = FontWeight.Bold,
-                                    color = when {
-                                        isOwnMessage && !message.isDeleted -> Color.White
-                                        message.senderRole == "ADMIN" -> CrimsonRed
-                                        else -> appColors.primaryAction
-                                    },
-                                    fontSize = 11.sp
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(30.dp))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+
+                Box {
+                    Surface(
+                        modifier = Modifier
+                            .widthIn(min = 84.dp, max = maxBubbleWidth)
+                            .then(
+                                if (isFailed && onRetry != null) Modifier.clickable { onRetry() }
+                                else if (!message.isDeleted && (isOwnMessage || isAdminUser)) Modifier.combinedClickable(
+                                    onClick = { showContextMenu = true },
+                                    onLongClick = { showContextMenu = true }
                                 )
-                                if (message.senderRole == "ADMIN" || message.senderRole == "ORGANIZER") {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(if (isOwnMessage && !message.isDeleted) Color.White.copy(alpha = 0.2f) else appColors.cardElevated)
-                                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                                    ) {
-                                        Text(
-                                            text = message.senderRole,
-                                            fontSize = 8.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = subTextColor
-                                        )
+                                else Modifier
+                            ),
+                        color = bubbleBg,
+                        border = if (isOwnMessage && !message.isDeleted) null else BorderStroke(
+                            1.dp,
+                            when {
+                                isAdminRole -> appColors.primaryAction.copy(alpha = 0.35f)
+                                isOrganizerRole -> ElectricCyan.copy(alpha = 0.4f)
+                                else -> appColors.border
+                            }
+                        ),
+                        shape = bubbleShape
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)) {
+                            if (showSenderHeader) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = if (onSenderClick != null) Modifier.clickable { onSenderClick() } else Modifier
+                                ) {
+                                    Text(
+                                        text = if (isOwnMessage) "You" else message.senderName.ifBlank { "Player" },
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            isOwnMessage && !message.isDeleted -> Color.White
+                                            isAdminRole -> appColors.textPrimary
+                                            isOrganizerRole -> ElectricCyan
+                                            else -> appColors.primaryAction
+                                        },
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isAdminRole || isOrganizerRole || isLeaderRole) {
+                                        val badgeLabel = when {
+                                            isAdminRole -> "ADMIN"
+                                            isOrganizerRole -> "ORGANIZER"
+                                            else -> "IGL"
+                                        }
+                                        val badgeBg = when {
+                                            isOwnMessage && !message.isDeleted -> Color.White.copy(alpha = 0.22f)
+                                            isAdminRole -> appColors.surface
+                                            isOrganizerRole -> ElectricCyan.copy(alpha = 0.18f)
+                                            else -> FlameYellow.copy(alpha = 0.16f)
+                                        }
+                                        val badgeColor = when {
+                                            isOwnMessage && !message.isDeleted -> Color.White
+                                            isAdminRole -> appColors.textPrimary
+                                            isOrganizerRole -> ElectricCyan
+                                            else -> FlameYellow
+                                        }
+                                        Surface(
+                                            color = badgeBg,
+                                            border = BorderStroke(0.5.dp, badgeColor.copy(alpha = 0.4f)),
+                                            shape = RoundedCornerShape(4.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                if (isAdminRole) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Verified,
+                                                        contentDescription = null,
+                                                        tint = badgeColor,
+                                                        modifier = Modifier.size(9.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = badgeLabel,
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = badgeColor
+                                                )
+                                            }
+                                        }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(3.dp))
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
-                        }
 
                         if (message.isDeleted) {
                             val deletedPlaceholder = if (
@@ -4898,12 +6128,12 @@ private fun ChatBubble(
                                 if (isOwnMessage && !message.isDeleted) {
                                     Icon(
                                         imageVector = RevoraIcons.MessageSent,
-                                        contentDescription = "Seen",
+                                        contentDescription = "Sent",
                                         tint = subTextColor,
                                         modifier = Modifier.size(11.dp)
                                     )
                                     Text(
-                                        text = "Seen",
+                                        text = "Sent",
                                         color = subTextColor,
                                         fontSize = 8.5.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -4912,7 +6142,7 @@ private fun ChatBubble(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
                                             .clickable { showContextMenu = true }
-                                            .padding(horizontal = 2.dp, vertical = 1.dp)
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.MoreVert,
@@ -4927,30 +6157,31 @@ private fun ChatBubble(
                     }
                 }
 
-                // Message Actions Dropdown (Delete own / Admin moderate)
-                DropdownMenu(
-                    expanded = showContextMenu,
-                    onDismissRequest = { showContextMenu = false }
-                ) {
-                    if (isOwnMessage && !message.isDeleted && onDeleteMessage != null) {
-                        DropdownMenuItem(
-                            text = { Text("Delete Message") },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = CrimsonRed) },
-                            onClick = {
-                                showContextMenu = false
-                                onDeleteMessage()
-                            }
-                        )
-                    }
-                    if (isAdminUser && !message.isDeleted && onAdminModerateMessage != null) {
-                        DropdownMenuItem(
-                            text = { Text("Moderate (Admin Delete)") },
-                            leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null, tint = CrimsonRed) },
-                            onClick = {
-                                showContextMenu = false
-                                onAdminModerateMessage("Violates tournament chat rules")
-                            }
-                        )
+                    // Message Actions Dropdown (Delete own / Admin moderate)
+                    DropdownMenu(
+                        expanded = showContextMenu,
+                        onDismissRequest = { showContextMenu = false }
+                    ) {
+                        if (isOwnMessage && !message.isDeleted && onDeleteMessage != null) {
+                            DropdownMenuItem(
+                                text = { Text("Delete Message") },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = CrimsonRed) },
+                                onClick = {
+                                    showContextMenu = false
+                                    onDeleteMessage()
+                                }
+                            )
+                        }
+                        if (isAdminUser && !message.isDeleted && onAdminModerateMessage != null) {
+                            DropdownMenuItem(
+                                text = { Text("Moderate (Admin Delete)") },
+                                leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null, tint = CrimsonRed) },
+                                onClick = {
+                                    showContextMenu = false
+                                    onAdminModerateMessage("Violates tournament chat rules")
+                                }
+                            )
+                        }
                     }
                 }
             }

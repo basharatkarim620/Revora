@@ -179,7 +179,7 @@ class RevoraGoogleRegistrationTest {
             teamName = "Apex Wolves",
             mobileNumber = "9123456789",
             role = "PLAYER",
-            walletBalance = 2500, // 250.0 INR
+            walletBalance = 2500, // 2500.0 INR (1 AC = 1 INR)
             totalMatches = 42,
             totalKills = 188,
             booyahCount = 11
@@ -201,7 +201,7 @@ class RevoraGoogleRegistrationTest {
         assertEquals(existingUuid, loggedIn.id)
         assertEquals("RVX_VETERAN", loggedIn.freeFireIgn)
         assertEquals("777888999", loggedIn.freeFireUid)
-        assertEquals(250.0, loggedIn.walletBalance, 0.001)
+        assertEquals(2500.0, loggedIn.walletBalance, 0.001)
         assertEquals(42, loggedIn.totalMatches)
         assertEquals(0, fakeRemote.profileCompletionCallCount)
     }

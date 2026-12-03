@@ -19,12 +19,17 @@ import com.example.data.remote.dto.ModerationStatusDto
 import com.example.data.remote.dto.PlayerAvailabilityPostDto
 import com.example.data.remote.dto.RefundRequestDto
 import com.example.data.remote.dto.RegistrationDto
+import com.example.data.remote.dto.RevoraAiRequestDto
+import com.example.data.remote.dto.RevoraAiResponseDto
+import com.example.data.remote.dto.RevoraAiTurnDto
 import com.example.data.remote.dto.SquadRecruitmentPostDto
 import com.example.data.remote.dto.SupportTicketDto
 import com.example.data.remote.dto.TeamDto
 import com.example.data.remote.dto.TeamInvitationDto
 import com.example.data.remote.dto.TeamJoinRequestDto
 import com.example.data.remote.dto.TeamMemberDto
+import com.example.data.remote.dto.TeamRewardLedgerDto
+import com.example.data.remote.dto.TeamWalletAccountDto
 import com.example.data.remote.dto.TournamentDto
 import com.example.data.remote.dto.TournamentMatchDto
 import com.example.data.remote.dto.TournamentResultDto
@@ -3926,7 +3931,7 @@ open class SupabaseDataSource {
     // POSTGRESQL RPC MUTATION PROCEDURES (Strict Server Authorization)
     // ========================================================================
 
-    suspend fun submitManualDeposit(
+    open suspend fun submitManualDeposit(
         amountInr: Int,
         utrNumber: String,
         payerUpiId: String,
@@ -3955,7 +3960,7 @@ open class SupabaseDataSource {
         }
     }
 
-    suspend fun requestWithdrawal(
+    open suspend fun requestWithdrawal(
         amountAc: Int,
         receivingUpiId: String,
         idempotencyKey: String
@@ -4824,6 +4829,67 @@ open class SupabaseDataSource {
         matchId = matchId,
         resultsPayload = resultsPayload
     )
+
+    open suspend fun finalizeChampionshipRewards(
+        tournamentId: String,
+        rewardScope: String = "AUTO"
+    ): Result<JsonObject> = withContext(Dispatchers.IO) {
+        val resolvedTourId = TournamentUtils.resolveTournamentId(tournamentId).trim()
+        try {
+            val params = buildJsonObject {
+                put("p_tournament_id", resolvedTourId)
+                put("p_reward_scope", rewardScope)
+            }
+            val res = client.postgrest.rpc("finalize_championship_rewards", params).decodeAs<JsonObject>()
+            val status = res["status"]?.jsonPrimitive?.contentOrNull
+            val successFlag = res["success"]?.jsonPrimitive?.contentOrNull
+            if (status.equals("error", ignoreCase = true) ||
+                status.equals("failed", ignoreCase = true) ||
+                successFlag.equals("false", ignoreCase = true)
+            ) {
+                val msg = res["message"]?.jsonPrimitive?.contentOrNull
+                    ?: res["error"]?.jsonPrimitive?.contentOrNull
+                    ?: "Championship finalization failed on server."
+                Result.failure(Exception(msg))
+            } else {
+                Result.success(res)
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "finalize_championship_rewards RPC error: ${e.message}")
+            Result.failure(Exception(parsePostgrestErrorMessage(e), e))
+        }
+    }
+
+    open suspend fun fetchTeamWalletAccounts(teamIds: List<String>): Result<List<TeamWalletAccountDto>> = withContext(Dispatchers.IO) {
+        val cleanIds = teamIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) return@withContext Result.success(emptyList())
+        try {
+            val rows = client.from("team_wallet_accounts")
+                .select {
+                    filter { isIn("team_id", cleanIds) }
+                }
+                .decodeList<TeamWalletAccountDto>()
+            Result.success(rows)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    open suspend fun fetchTeamRewardLedger(teamIds: List<String>): Result<List<TeamRewardLedgerDto>> = withContext(Dispatchers.IO) {
+        val cleanIds = teamIds.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) return@withContext Result.success(emptyList())
+        try {
+            val rows = client.from("team_reward_ledger")
+                .select {
+                    filter { isIn("team_id", cleanIds) }
+                    order("created_at", Order.DESCENDING)
+                }
+                .decodeList<TeamRewardLedgerDto>()
+            Result.success(rows)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     open suspend fun finalizeTournamentRankedResults(
         tournamentId: String,
@@ -6394,10 +6460,13 @@ open class SupabaseDataSource {
             val resolvedId = dto.id.ifBlank { UUID.randomUUID().toString() }
             val resolvedTitle = dto.resolvedName.ifBlank { "Revora Championship" }
             val resolvedBanner = dto.resolvedBannerUrl
-            val resolvedPrizeInr = if (dto.totalPrizePoolInr > 0.0) dto.totalPrizePoolInr else (dto.prizePoolAc / 10.0)
+            val resolvedPrizeInr = if (dto.totalPrizePoolInr > 0.0) dto.totalPrizePoolInr else dto.prizePoolAc.toDouble()
 
             val primaryPayload = buildJsonObject {
                 put("id", resolvedId)
+                if (!dto.tournamentId.isNullOrBlank()) {
+                    put("tournament_id", dto.tournamentId.trim())
+                }
                 put("owner_user_id", ownerId)
                 put("name", resolvedTitle)
                 put("description", dto.description)
@@ -6409,6 +6478,7 @@ open class SupabaseDataSource {
                 put("prize_pool_ac", dto.prizePoolAc)
                 put("reward_per_kill_ac", dto.rewardPerKillAc)
                 put("max_teams", dto.maxTeams)
+                put("expected_match_count", dto.expectedMatchCount.coerceAtLeast(1))
                 put("status", dto.status.ifBlank { "REGISTRATION_OPEN" })
                 put("rules", dto.rules)
                 if (!dto.startTime.isNullOrBlank()) {
@@ -8495,6 +8565,217 @@ open class SupabaseDataSource {
         } catch (e: Exception) {
             Log.w(tag, "adminSearchUsersForModeration failed: ${redactSensitiveHeaders(e.message)}")
             Result.failure(Exception(parsePostgrestErrorMessage(e), e))
+        }
+    }
+
+    /**
+     * Exception mapped cleanly from Edge Function responses and network/auth checks.
+     */
+    class RevoraAiBackendException(
+        val errorCode: String,
+        override val message: String,
+        cause: Throwable? = null
+    ) : Exception(message, cause)
+
+    open suspend fun checkRevoraAiHealth(): Result<RevoraAiResponseDto> = withContext(Dispatchers.IO) {
+        invokeRevoraAiEdgeFunction(
+            RevoraAiRequestDto(
+                action = "ping",
+                question = "",
+                language = "auto",
+                history = emptyList()
+            ),
+            expectAnswerText = false
+        )
+    }
+
+    /**
+     * Calls the strictly read-only Supabase Edge Function `/functions/v1/revora-ai-assistant`.
+     * Sends only the user's question, language preference (`auto`/`en`/`hi`/`hinglish`),
+     * bounded conversation history, and user's Supabase JWT.
+     */
+    open suspend fun askRevoraAi(
+        question: String,
+        language: String = "auto",
+        history: List<RevoraAiTurnDto> = emptyList()
+    ): Result<RevoraAiResponseDto> = withContext(Dispatchers.IO) {
+        val cleanQuestion = question.trim()
+        if (cleanQuestion.isBlank()) {
+            return@withContext Result.failure(
+                RevoraAiBackendException("EMPTY_QUESTION", "Please enter a question for Revora AI.")
+            )
+        }
+        val normalizedLang = when (language.trim().lowercase()) {
+            "hi", "hindi" -> "hi"
+            "hinglish", "hi-en" -> "hinglish"
+            "en", "english" -> "en"
+            else -> "auto"
+        }
+        invokeRevoraAiEdgeFunction(
+            RevoraAiRequestDto(
+                action = "chat",
+                question = cleanQuestion.take(1200),
+                language = normalizedLang,
+                history = history.takeLast(10).map { turn ->
+                    turn.copy(
+                        role = if (turn.role.equals("assistant", ignoreCase = true)) "assistant" else "user",
+                        content = turn.content.trim().take(600)
+                    )
+                }
+            ),
+            expectAnswerText = true
+        )
+    }
+
+    private suspend fun invokeRevoraAiEdgeFunction(
+        requestDto: RevoraAiRequestDto,
+        expectAnswerText: Boolean
+    ): Result<RevoraAiResponseDto> {
+        val baseUrl = SupabaseConfig.supabaseUrl.trimEnd('/')
+        val anonKey = SupabaseConfig.supabaseAnonKey.trim()
+        if (baseUrl.isBlank() ||
+            baseUrl.contains("placeholder.supabase.co", ignoreCase = true) ||
+            anonKey.isBlank() ||
+            anonKey.contains("placeholder-anon-key", ignoreCase = true)
+        ) {
+            return Result.failure(
+                RevoraAiBackendException(
+                    "SUPABASE_NOT_CONFIGURED",
+                    "Supabase URL or key is not configured for this build."
+                )
+            )
+        }
+
+        val accessToken = SupabaseClientProvider.resolveAccessTokenAsync()
+            ?: runCatching { client.auth.currentAccessTokenOrNull() }.getOrNull()
+        if (accessToken.isNullOrBlank() || accessToken == anonKey) {
+            return Result.failure(
+                RevoraAiBackendException(
+                    "UNAUTHORIZED",
+                    "Please sign in with your Revora account to use Revora AI."
+                )
+            )
+        }
+
+        val endpoint = "$baseUrl/functions/v1/${SupabaseConfig.REVORA_AI_EDGE_FUNCTION}"
+        var conn: java.net.HttpURLConnection? = null
+        try {
+            conn = (java.net.URL(endpoint).openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10000
+                readTimeout = 25000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("apikey", anonKey)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
+            val jsonCodec = kotlinx.serialization.json.Json {
+                ignoreUnknownKeys = true
+                encodeDefaults = true
+            }
+            val payloadJson = jsonCodec.encodeToString(RevoraAiRequestDto.serializer(), requestDto)
+            conn.outputStream.use { os -> os.write(payloadJson.toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val bodyText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+
+            if (code !in 200..299) {
+                val parsedObj = runCatching {
+                    jsonCodec.parseToJsonElement(bodyText) as? JsonObject
+                }.getOrNull()
+                val rawErrCode = parsedObj?.get("error_code")?.jsonPrimitive?.contentOrNull
+                    ?: parsedObj?.get("code")?.jsonPrimitive?.contentOrNull
+                    ?: ""
+                val rawErrMsg = (
+                    parsedObj?.get("error")?.jsonPrimitive?.contentOrNull
+                        ?: parsedObj?.get("message")?.jsonPrimitive?.contentOrNull
+                    ).orEmpty().trim()
+
+                val isMissingFn = code == 404 ||
+                    rawErrCode.equals("NOT_FOUND", ignoreCase = true) ||
+                    rawErrMsg.contains("Requested function was not found", ignoreCase = true)
+
+                val mappedCode: String
+                val mappedMessage: String
+                when {
+                    isMissingFn -> {
+                        mappedCode = "FUNCTION_NOT_FOUND"
+                        mappedMessage = "Revora AI backend ('${SupabaseConfig.REVORA_AI_EDGE_FUNCTION}') is not deployed on Supabase yet. Deploy the Edge Function and tap Retry."
+                    }
+                    code == 401 -> {
+                        mappedCode = rawErrCode.ifBlank { "UNAUTHORIZED" }
+                        mappedMessage = rawErrMsg.ifBlank { "Your session expired. Please sign in again." }
+                    }
+                    code == 403 -> {
+                        mappedCode = rawErrCode.ifBlank { "FORBIDDEN" }
+                        mappedMessage = rawErrMsg.ifBlank { "Restricted accounts cannot access Revora AI." }
+                    }
+                    code == 429 || rawErrCode.equals("RATE_LIMITED", ignoreCase = true) -> {
+                        mappedCode = "RATE_LIMITED"
+                        mappedMessage = rawErrMsg.ifBlank { "Revora AI rate limit reached. Please wait a moment and tap Retry." }
+                    }
+                    rawErrCode == "AI_PROVIDER_NOT_CONFIGURED" -> {
+                        mappedCode = rawErrCode
+                        mappedMessage = "Revora AI provider is not configured on Supabase (missing GEMINI_API_KEY secret)."
+                    }
+                    code in 500..599 -> {
+                        mappedCode = rawErrCode.ifBlank { "AI_PROVIDER_ERROR" }
+                        mappedMessage = rawErrMsg.ifBlank { "Revora AI backend is temporarily unavailable (HTTP $code). Please tap Retry." }
+                    }
+                    else -> {
+                        mappedCode = rawErrCode.ifBlank { "HTTP_$code" }
+                        mappedMessage = rawErrMsg.ifBlank { "Revora AI request failed (HTTP $code). Please tap Retry." }
+                    }
+                }
+                return Result.failure(RevoraAiBackendException(mappedCode, redactSensitiveHeaders(mappedMessage)))
+            }
+
+            val parsed = jsonCodec.decodeFromString(RevoraAiResponseDto.serializer(), bodyText)
+            if (!parsed.success) {
+                val errCode = parsed.errorCode?.takeIf { it.isNotBlank() } ?: "AI_BACKEND_ERROR"
+                val errMsg = parsed.error?.takeIf { it.isNotBlank() }
+                    ?: "Revora AI could not complete this request. Please tap Retry."
+                return Result.failure(RevoraAiBackendException(errCode, redactSensitiveHeaders(errMsg)))
+            }
+            if (expectAnswerText && parsed.answer.isBlank()) {
+                return Result.failure(
+                    RevoraAiBackendException("EMPTY_RESPONSE", "Revora AI returned an empty response. Please tap Retry.")
+                )
+            }
+            return Result.success(parsed)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            Log.w(tag, "invokeRevoraAiEdgeFunction timeout: ${redactSensitiveHeaders(e.message)}")
+            return Result.failure(
+                RevoraAiBackendException(
+                    "TIMEOUT",
+                    "Revora AI took too long to respond. Check your network and tap Retry.",
+                    e
+                )
+            )
+        } catch (e: java.net.UnknownHostException) {
+            Log.w(tag, "invokeRevoraAiEdgeFunction offline: ${redactSensitiveHeaders(e.message)}")
+            return Result.failure(
+                RevoraAiBackendException(
+                    "NETWORK_UNAVAILABLE",
+                    "No internet connection or Supabase host unreachable. Reconnect and tap Retry.",
+                    e
+                )
+            )
+        } catch (e: Exception) {
+            Log.w(tag, "invokeRevoraAiEdgeFunction failed: ${redactSensitiveHeaders(e.message)}")
+            return Result.failure(
+                RevoraAiBackendException(
+                    "NETWORK_ERROR",
+                    "Unable to reach Revora AI right now. Check your connection and tap Retry.",
+                    e
+                )
+            )
+        } finally {
+            conn?.disconnect()
         }
     }
 }

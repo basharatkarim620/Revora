@@ -36,11 +36,15 @@ import com.example.data.remote.dto.ModerationActionType
 import com.example.data.remote.dto.ModerationStatusDto
 import com.example.data.remote.dto.PlayerAvailabilityPostDto
 import com.example.data.remote.dto.RegistrationDto
+import com.example.data.remote.dto.RevoraAiResponseDto
+import com.example.data.remote.dto.RevoraAiTurnDto
 import com.example.data.remote.dto.SquadRecruitmentPostDto
 import com.example.data.remote.dto.SupportTicketDto
 import com.example.data.remote.dto.TeamDto
 import com.example.data.remote.dto.TeamInvitationDto
 import com.example.data.remote.dto.TeamJoinRequestDto
+import com.example.data.remote.dto.TeamRewardLedgerDto
+import com.example.data.remote.dto.TeamWalletAccountDto
 import com.example.data.remote.dto.TournamentDto
 import com.example.data.remote.dto.TournamentMatchDto
 import com.example.data.remote.dto.TournamentResultDto
@@ -170,6 +174,12 @@ class ArenaXRepository(
 
     private val _matchModesConfig = MutableStateFlow<List<MatchModeConfigDto>>(MatchModeConfigDto.DEFAULT_14_MODES)
     val matchModesConfig: StateFlow<List<MatchModeConfigDto>> = _matchModesConfig.asStateFlow()
+
+    private val _teamWalletAccounts = MutableStateFlow<List<TeamWalletAccountDto>>(emptyList())
+    val teamWalletAccounts: StateFlow<List<TeamWalletAccountDto>> = _teamWalletAccounts.asStateFlow()
+
+    private val _teamRewardLedger = MutableStateFlow<List<TeamRewardLedgerDto>>(emptyList())
+    val teamRewardLedger: StateFlow<List<TeamRewardLedgerDto>> = _teamRewardLedger.asStateFlow()
 
     // Ranked, Seasons, Missions & Presence StateFlows (Parts 5–9 & 13)
     private val _rankedSeasons = MutableStateFlow<List<com.example.util.RankedSeasonDto>>(emptyList())
@@ -1915,7 +1925,7 @@ class ArenaXRepository(
         val slotNumber = resObj["slot_number"]?.jsonPrimitive?.content?.toIntOrNull() ?: 1
         val feePaidAc = resObj["entry_fee_ac"]?.jsonPrimitive?.content?.toDoubleOrNull()
             ?: resObj["entry_fee_paid"]?.jsonPrimitive?.content?.toDoubleOrNull()
-            ?: ((tour?.entryFee ?: 0.0) * 10.0)
+            ?: (tour?.entryFee ?: 0.0)
 
         val regEntity = RegistrationEntity(
             id = regId,
@@ -1925,7 +1935,7 @@ class ArenaXRepository(
             playerUid = playerUid,
             teamName = teamName.ifEmpty { "Squad $playerIgn" },
             teammateIgnList = teammateList,
-            entryFeePaid = feePaidAc / 10.0,
+            entryFeePaid = feePaidAc,
             paymentStatus = if (feePaidAc > 0) "COMPLETED" else "FREE",
             transactionRef = regId.take(8),
             registeredAt = System.currentTimeMillis(),
@@ -2240,7 +2250,8 @@ class ArenaXRepository(
 
         val resObj = res.getOrThrow()
         val depId = resObj["deposit_id"]?.jsonPrimitive?.content ?: UUID.randomUUID().toString()
-        val coinAmount = resObj["coin_amount"]?.jsonPrimitive?.content?.toIntOrNull() ?: (amountInr * 10)
+        val activeRate = (dao.getWalletSettingsOnce()?.conversionRate ?: 1).coerceAtLeast(1)
+        val coinAmount = resObj["coin_amount"]?.jsonPrimitive?.content?.toIntOrNull() ?: (amountInr * activeRate)
 
         val user = dao.getUserById(userId)
         val deposit = WalletDepositEntity(
@@ -2250,7 +2261,7 @@ class ArenaXRepository(
             userIgn = user?.freeFireIgn ?: "",
             amountInrPaise = amountInr * 100L,
             coinAmount = coinAmount,
-            conversionRateSnapshot = 10,
+            conversionRateSnapshot = activeRate,
             paymentProvider = "MANUAL_UPI",
             providerOrderId = "",
             idempotencyKey = idempotencyKey,
@@ -2387,6 +2398,7 @@ class ArenaXRepository(
         val resObj = res.getOrThrow()
         val wthId = resObj["withdrawal_id"]?.jsonPrimitive?.content ?: UUID.randomUUID().toString()
         val user = dao.getUserById(userId)
+        val activeRate = (dao.getWalletSettingsOnce()?.conversionRate ?: 1).coerceAtLeast(1)
 
         val withdrawal = WalletWithdrawalEntity(
             id = wthId,
@@ -2394,7 +2406,7 @@ class ArenaXRepository(
             userFullName = user?.fullName ?: "Player",
             userIgn = user?.freeFireIgn ?: "",
             coinAmount = amountAc,
-            amountInr = (amountAc.toDouble() / 10.0),
+            amountInr = (amountAc.toDouble() / activeRate.toDouble()),
             receivingUpiId = cleanUpi,
             status = "PENDING",
             idempotencyKey = idempotencyKey,
@@ -2553,7 +2565,9 @@ class ArenaXRepository(
                 }
                 val u = dao.getUserById(updated.userId)
                 if (u != null) {
-                    dao.updateUser(u.copy(walletBalance = u.walletBalance + (updated.coinAmount.toDouble() / 10.0)))
+                    val activeRate = (dao.getWalletSettingsOnce()?.conversionRate ?: 1).coerceAtLeast(1)
+                    val restoreInr = if (updated.amountInr > 0.0) updated.amountInr else (updated.coinAmount.toDouble() / activeRate.toDouble())
+                    dao.updateUser(u.copy(walletBalance = u.walletBalance + restoreInr))
                 }
             }
             if (updated.userId.isNotEmpty()) {
@@ -2782,9 +2796,9 @@ class ArenaXRepository(
                 gameMode = normalizedDbGameMode,
                 map = tournament.mapName,
                 matchType = normalizedDbMatchType,
-                entryFeeAc = (tournament.entryFee * 10).toInt(),
-                prizePoolAc = (tournament.prizePool * 10).toInt(),
-                perKillAc = (tournament.rewardPerKill * 10).toInt(),
+                entryFeeAc = kotlin.math.round(tournament.entryFee).toInt(),
+                prizePoolAc = kotlin.math.round(tournament.prizePool).toInt(),
+                perKillAc = kotlin.math.round(tournament.rewardPerKill).toInt(),
                 maxSlots = tournament.maxSlots,
                 registeredSlots = tournament.registeredSlots,
                 status = tournament.status,
@@ -2849,6 +2863,36 @@ class ArenaXRepository(
             if (matches.isNotEmpty()) {
                 dao.insertMatches(matches.distinctBy { it.id.ifBlank { "${canonicalTourId}_${it.matchNumber}" } }.map { it.copy(tournamentId = canonicalTourId) })
             }
+            val isChampSeries = savedTournament.format.contains("Championship", ignoreCase = true) ||
+                savedTournament.format.contains("MULTI_STAGE", ignoreCase = true) ||
+                savedTournament.rewardNotes.contains("Type: Esports Championship", ignoreCase = true)
+            if (isChampSeries) {
+                val champDto = ChampionshipDto(
+                    id = canonicalTourId,
+                    tournamentId = canonicalTourId,
+                    ownerUserId = savedTournament.organizerId,
+                    name = savedTournament.name,
+                    subtitle = savedTournament.description,
+                    description = savedTournament.description,
+                    bannerUrl = savedTournament.bannerUrl,
+                    format = "MULTI_STAGE",
+                    gameMode = normalizedDbGameMode,
+                    matchType = normalizedDbMatchType,
+                    mapName = savedTournament.mapName,
+                    entryFeeAc = kotlin.math.round(savedTournament.entryFee).toInt(),
+                    prizePoolAc = kotlin.math.round(savedTournament.prizePool).toInt(),
+                    totalPrizePoolInr = savedTournament.prizePool,
+                    rewardPerKillAc = kotlin.math.round(savedTournament.rewardPerKill).toInt(),
+                    maxTeams = savedTournament.maxSlots,
+                    stageCount = matches.size.coerceAtLeast(1),
+                    expectedMatchCount = matches.size.coerceAtLeast(1),
+                    status = savedTournament.status.ifBlank { "REGISTRATION_OPEN" },
+                    rules = savedTournament.rules,
+                    startTime = com.example.util.DateTimeUtils.formatIsoUTC(savedTournament.matchTimeMillis)
+                )
+                runCatching { remote.createChampionship(champDto) }
+                runCatching { syncChampionships() }
+            }
             syncTournaments()
             return Result.success(savedTournament)
         } finally {
@@ -2896,9 +2940,9 @@ class ArenaXRepository(
             gameMode = normalizedDbGameMode,
             map = tournament.mapName,
             matchType = normalizedDbMatchType,
-            entryFeeAc = (tournament.entryFee * 10).toInt(),
-            prizePoolAc = (tournament.prizePool * 10).toInt(),
-            perKillAc = (tournament.rewardPerKill * 10).toInt(),
+            entryFeeAc = kotlin.math.round(tournament.entryFee).toInt(),
+            prizePoolAc = kotlin.math.round(tournament.prizePool).toInt(),
+            perKillAc = kotlin.math.round(tournament.rewardPerKill).toInt(),
             maxSlots = tournament.maxSlots,
             registeredSlots = tournament.registeredSlots,
             status = tournament.status,
@@ -3037,7 +3081,7 @@ class ArenaXRepository(
                     val isFree = reg.paymentStatus.equals("FREE", ignoreCase = true) ||
                         (reg.entryFeePaid <= 0.0 && tourEntryFeeInr <= 0.0)
                     if (isFree) continue
-                    val refundAc = ((if (reg.entryFeePaid > 0.0) reg.entryFeePaid else tourEntryFeeInr) * 10.0).toInt()
+                    val refundAc = kotlin.math.round(if (reg.entryFeePaid > 0.0) reg.entryFeePaid else tourEntryFeeInr).toInt()
                     if (refundAc <= 0) continue
                     val idempKey = "refund_cancel_${resolvedTourId}_${reg.userId}"
                     if (dao.getLedgerByIdempotency(idempKey) != null) continue
@@ -3050,14 +3094,14 @@ class ArenaXRepository(
                         dao.insertWalletAccount(authoritativeWallet)
                         val userEntity = dao.getUserById(reg.userId)
                         if (userEntity != null) {
-                            dao.updateUser(userEntity.copy(walletBalance = authoritativeWallet.availableBalance.toDouble() / 10.0))
+                            dao.updateUser(userEntity.copy(walletBalance = authoritativeWallet.availableBalance.toDouble()))
                         }
                     } else {
                         // Local/offline fallback (used when getWalletAccount is not available):
                         // Credit once from the pre-cancellation snapshot so it is never applied twice.
                         val baseUser = preCancelUsers[reg.userId] ?: dao.getUserById(reg.userId)
                         if (baseUser != null) {
-                            val refundInr = refundAc.toDouble() / 10.0
+                            val refundInr = refundAc.toDouble()
                             dao.updateUser(baseUser.copy(walletBalance = baseUser.walletBalance + refundInr))
                         }
                         val baseWallet = preCancelWallets[reg.userId] ?: dao.getWalletAccountOnce(reg.userId)
@@ -3345,8 +3389,18 @@ class ArenaXRepository(
     ) {
         val resolvedTourId = resolveTournamentId(tournamentId)
         val existingById = dao.getResultsForTournament(resolvedTourId).first().associateBy { it.id }
+        val tourMatches = dao.getMatchesForTournamentOnce(resolvedTourId)
+        val matchedMatchNum = matchId?.let { mid ->
+            tourMatches.firstOrNull { it.id.equals(mid.trim(), ignoreCase = true) }?.matchNumber
+        } ?: 1
+
         val entities = results.map { item ->
-            val rowId = "res_${resolvedTourId}_${item.userId.trim()}"
+            val participantKey = item.teamId.trim().ifBlank { item.userId.trim() }
+            val rowId = com.example.util.EsportsScoringEngine.buildResultRowId(
+                tournamentId = resolvedTourId,
+                matchId = matchId,
+                participantKey = participantKey
+            )
             val existing = existingById[rowId]
             val isAlreadyDistributed = existing != null && (
                 existing.payoutStatus.equals("DISTRIBUTED", ignoreCase = true) ||
@@ -3356,6 +3410,7 @@ class ArenaXRepository(
             if (isAlreadyDistributed) {
                 existing!!
             } else {
+                val placePts = com.example.util.EsportsScoringEngine.placementPointsForRank(item.rank)
                 TournamentResultEntity(
                     id = rowId,
                     tournamentId = resolvedTourId,
@@ -3363,20 +3418,20 @@ class ArenaXRepository(
                     rank = item.rank,
                     teamOrPlayerName = item.participantName,
                     kills = item.kills,
-                    placementPoints = when (item.rank) {
-                        1 -> 12
-                        2 -> 9
-                        3 -> 8
-                        else -> maxOf(0, 10 - item.rank)
-                    },
-                    totalPoints = item.kills + (when (item.rank) { 1 -> 12; 2 -> 9; 3 -> 8; else -> maxOf(0, 10 - item.rank) }),
-                    prizeWon = item.totalRewardAc.toDouble() / 10.0,
+                    placementPoints = placePts,
+                    totalPoints = placePts + maxOf(0, item.kills),
+                    prizeWon = item.totalRewardAc.toDouble(),
                     isBooyah = item.rank == 1,
                     eligibleKills = item.kills,
-                    perKillRate = item.killRewardAc.toDouble() / 10.0,
-                    calculatedKillReward = item.killRewardAc.toDouble() / 10.0,
+                    perKillRate = item.killRewardAc.toDouble(),
+                    calculatedKillReward = item.killRewardAc.toDouble(),
                     verificationStatus = "DRAFT",
-                    payoutStatus = "DRAFT"
+                    payoutStatus = "DRAFT",
+                    participantUserId = item.userId.trim(),
+                    teamId = item.teamId.trim(),
+                    memberIgns = item.memberIgns.joinToString(", "),
+                    matchNumber = matchedMatchNum,
+                    rewardScope = item.rewardScope.ifBlank { "PLAYER" }
                 )
             }
         }
@@ -3401,25 +3456,41 @@ class ArenaXRepository(
             )
         }
 
-        val opKey = "distribute_res_$resolvedTourId"
+        val opKey = "distribute_res_${resolvedTourId}_${matchId ?: "main"}"
         if (!inFlightFinancialOps.add(opKey)) {
-            return Result.failure(Exception("Result distribution is already in progress for this tournament."))
+            return Result.failure(Exception("Result distribution is already in progress for this match."))
         }
 
         try {
+            val tourEntity = dao.getTournamentByIdOnce(resolvedTourId)
+            val tourMatches = dao.getMatchesForTournamentOnce(resolvedTourId)
+            val isMultiMatchChamp = com.example.util.EsportsScoringEngine.isMultiMatchChampionship(
+                tournament = tourEntity,
+                configuredMatchCount = tourMatches.count { !it.status.equals("CANCELLED", ignoreCase = true) }
+            )
+
             val normalizedMatchId = matchId?.trim()?.takeIf { it.isNotEmpty() && !it.equals("main", ignoreCase = true) }
+            val matchedMatchNum = normalizedMatchId?.let { mid ->
+                tourMatches.firstOrNull { it.id.equals(mid, ignoreCase = true) }?.matchNumber
+            } ?: 1
+
             val existingResults = dao.getResultsForTournament(resolvedTourId).first()
             val alreadyDistributedForMatch = existingResults.any { existing ->
-                val sameMatch = normalizedMatchId == null || existing.matchId == null || existing.matchId == normalizedMatchId
+                val sameMatch = if (normalizedMatchId == null) {
+                    existing.matchId.isNullOrBlank()
+                } else {
+                    existing.matchId.equals(normalizedMatchId, ignoreCase = true)
+                }
                 sameMatch && (
                     existing.payoutStatus.equals("DISTRIBUTED", ignoreCase = true) ||
                         existing.payoutStatus.equals("PAID", ignoreCase = true) ||
-                        existing.payoutStatus.equals("ALREADY_CREDITED", ignoreCase = true)
+                        existing.payoutStatus.equals("ALREADY_CREDITED", ignoreCase = true) ||
+                        existing.payoutStatus.equals("CHAMPIONSHIP_PENDING_FINAL", ignoreCase = true)
                     )
             }
             if (alreadyDistributedForMatch) {
                 return Result.failure(
-                    Exception("Rewards have already been distributed for this match. Duplicate reward distribution is prevented.")
+                    Exception("Results have already been verified for this match. Select another match or use Edit Results.")
                 )
             }
 
@@ -3434,6 +3505,9 @@ class ArenaXRepository(
                             put("user_id", item.userId.trim())
                             put("registration_id", item.registrationId.trim())
                             put("participant_name", item.participantName)
+                            put("team_id", item.teamId.trim())
+                            put("member_igns", item.memberIgns.joinToString(", "))
+                            put("reward_scope", item.rewardScope.ifBlank { "PLAYER" })
                             put("rank", item.rank)
                             put("kills", maxOf(0, item.kills))
                         }
@@ -3448,6 +3522,7 @@ class ArenaXRepository(
                 val json = remoteRes.getOrNull()
                 val credited = json?.get("credited_participants")?.jsonPrimitive?.intOrNull ?: 0
                 val totalAc = json?.get("total_distributed_ac")?.jsonPrimitive?.intOrNull ?: 0
+                val serverMultiMatch = json?.get("is_multi_match_championship")?.jsonPrimitive?.booleanOrNull ?: isMultiMatchChamp
                 val pArr = json?.get("participants")?.jsonArray
 
                 pArr?.forEach { pEl ->
@@ -3459,56 +3534,92 @@ class ArenaXRepository(
                     }
                 }
 
-                // Update local Room database with results
+                // Update local Room database with match-scoped non-overwriting result rows
                 val entities = orderedResults.map { item ->
-                    val serverStatus = statuses[item.userId.trim()] ?: (if (item.totalRewardAc > 0) "DISTRIBUTED" else "SKIPPED_ZERO")
-                    TournamentResultEntity(
-                        id = "res_${resolvedTourId}_${item.userId.trim()}",
+                    val participantKey = item.teamId.trim().ifBlank { item.userId.trim() }
+                    val rowId = com.example.util.EsportsScoringEngine.buildResultRowId(
                         tournamentId = resolvedTourId,
-                        matchId = matchId,
+                        matchId = normalizedMatchId,
+                        participantKey = participantKey
+                    )
+                    val defaultStatus = if (serverMultiMatch) {
+                        "CHAMPIONSHIP_PENDING_FINAL"
+                    } else if (item.totalRewardAc > 0) {
+                        "DISTRIBUTED"
+                    } else {
+                        "SKIPPED_ZERO"
+                    }
+                    val serverStatus = statuses[item.userId.trim()] ?: defaultStatus
+                    val placePts = com.example.util.EsportsScoringEngine.placementPointsForRank(item.rank)
+                    val effectivePrizeWon = if (serverMultiMatch && !serverStatus.equals("DISTRIBUTED", ignoreCase = true)) {
+                        0.0
+                    } else {
+                        item.totalRewardAc.toDouble()
+                    }
+                    TournamentResultEntity(
+                        id = rowId,
+                        tournamentId = resolvedTourId,
+                        matchId = normalizedMatchId,
                         rank = item.rank,
                         teamOrPlayerName = item.participantName,
                         kills = item.kills,
-                        placementPoints = when (item.rank) { 1 -> 12; 2 -> 9; 3 -> 8; else -> maxOf(0, 10 - item.rank) },
-                        totalPoints = item.kills + (when (item.rank) { 1 -> 12; 2 -> 9; 3 -> 8; else -> maxOf(0, 10 - item.rank) }),
-                        prizeWon = item.totalRewardAc.toDouble() / 10.0,
+                        placementPoints = placePts,
+                        totalPoints = placePts + maxOf(0, item.kills),
+                        prizeWon = effectivePrizeWon,
                         isBooyah = item.rank == 1,
                         eligibleKills = item.kills,
-                        perKillRate = item.killRewardAc.toDouble() / 10.0,
-                        calculatedKillReward = item.killRewardAc.toDouble() / 10.0,
+                        perKillRate = if (serverMultiMatch) 0.0 else item.killRewardAc.toDouble(),
+                        calculatedKillReward = if (serverMultiMatch) 0.0 else item.killRewardAc.toDouble(),
                         verificationStatus = "VERIFIED",
-                        payoutStatus = serverStatus
+                        payoutStatus = serverStatus,
+                        participantUserId = item.userId.trim(),
+                        teamId = item.teamId.trim(),
+                        memberIgns = item.memberIgns.joinToString(", "),
+                        matchNumber = matchedMatchNum,
+                        rewardScope = item.rewardScope.ifBlank { "PLAYER" }
                     )
                 }
                 dao.insertResults(entities)
-                dao.updateTournamentStatus(resolvedTourId, "COMPLETED")
-                if (matchId != null && matchId.isNotBlank()) {
-                    dao.updateMatchStatus(matchId, "COMPLETED")
+
+                if (normalizedMatchId != null) {
+                    dao.updateMatchStatus(normalizedMatchId, "COMPLETED")
                 }
 
-                val finalizeRes = finalizeRankedResultsAfterDistribution(
-                    resolvedTourId = resolvedTourId,
-                    matchId = matchId,
-                    rpcResponseJson = json,
-                    orderedResults = orderedResults
-                )
-                if (finalizeRes.isFailure) {
-                    val finalizeErr = finalizeRes.exceptionOrNull()
-                        ?: Exception("Ranked finalization failed on server. Please retry.")
-                    return Result.failure(finalizeErr)
+                // Multi-match championships NEVER get marked COMPLETED after Match 1!
+                if (serverMultiMatch) {
+                    dao.updateTournamentStatus(resolvedTourId, "ONGOING")
+                } else {
+                    dao.updateTournamentStatus(resolvedTourId, "COMPLETED")
+                    val finalizeRes = finalizeRankedResultsAfterDistribution(
+                        resolvedTourId = resolvedTourId,
+                        matchId = matchId,
+                        rpcResponseJson = json,
+                        orderedResults = orderedResults
+                    )
+                    if (finalizeRes.isFailure) {
+                        val finalizeErr = finalizeRes.exceptionOrNull()
+                            ?: Exception("Ranked finalization failed on server. Please retry.")
+                        return Result.failure(finalizeErr)
+                    }
                 }
 
                 if (remote.hasActiveSession()) {
                     syncTournaments()
+                    syncChampionships()
                 }
                 val activeUser = dao.getCurrentUserOnce() ?: _sessionUser.value
                 if (activeUser != null) {
                     runCatching { syncUserData(activeUser.id) }
                 }
                 runCatching { syncRankedAndMissionsData() }
+                runCatching { syncTeamRewardLedgers() }
 
                 val serverMessage = json?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                    ?: "Successfully published results and credited $credited participant(s) a total of $totalAc AC."
+                    ?: if (serverMultiMatch) {
+                        "Match #$matchedMatchNum verified! Championship remains active until all matches finish."
+                    } else {
+                        "Successfully published results and credited $credited participant(s) a total of $totalAc AC."
+                    }
 
                 return Result.success(
                     RewardDistributionReport(
@@ -3547,12 +3658,23 @@ class ArenaXRepository(
             )
         }
 
-        val opKey = "edit_res_$resolvedTourId"
+        val opKey = "edit_res_${resolvedTourId}_${matchId ?: "main"}"
         if (!inFlightFinancialOps.add(opKey)) {
-            return Result.failure(Exception("Result edit reconciliation is already in progress for this tournament."))
+            return Result.failure(Exception("Result edit reconciliation is already in progress for this match."))
         }
 
         try {
+            val tourEntity = dao.getTournamentByIdOnce(resolvedTourId)
+            val tourMatches = dao.getMatchesForTournamentOnce(resolvedTourId)
+            val isMultiMatchChamp = com.example.util.EsportsScoringEngine.isMultiMatchChampionship(
+                tournament = tourEntity,
+                configuredMatchCount = tourMatches.count { !it.status.equals("CANCELLED", ignoreCase = true) }
+            )
+            val normalizedMatchId = matchId?.trim()?.takeIf { it.isNotEmpty() && !it.equals("main", ignoreCase = true) }
+            val matchedMatchNum = normalizedMatchId?.let { mid ->
+                tourMatches.firstOrNull { it.id.equals(mid, ignoreCase = true) }?.matchNumber
+            } ?: 1
+
             val existingById = dao.getResultsForTournament(resolvedTourId).first().associateBy { it.id }
             val orderedResults = results.sortedBy { it.userId.trim().lowercase() }
             val payload = buildJsonArray {
@@ -3562,6 +3684,9 @@ class ArenaXRepository(
                             put("user_id", item.userId.trim())
                             put("registration_id", item.registrationId.trim())
                             put("participant_name", item.participantName)
+                            put("team_id", item.teamId.trim())
+                            put("member_igns", item.memberIgns.joinToString(", "))
+                            put("reward_scope", item.rewardScope.ifBlank { "PLAYER" })
                             put("rank", item.rank)
                             put("kills", maxOf(0, item.kills))
                         }
@@ -3580,6 +3705,7 @@ class ArenaXRepository(
                 val totalDeltaAc = json?.get("total_delta_ac")?.jsonPrimitive?.intOrNull
                     ?: json?.get("total_distributed_ac")?.jsonPrimitive?.intOrNull
                     ?: 0
+                val serverMultiMatch = json?.get("is_multi_match_championship")?.jsonPrimitive?.booleanOrNull ?: isMultiMatchChamp
                 val pArr = json?.get("participants")?.jsonArray
 
                 pArr?.forEach { pEl ->
@@ -3592,7 +3718,12 @@ class ArenaXRepository(
                 }
 
                 val entities = orderedResults.map { item ->
-                    val rowId = "res_${resolvedTourId}_${item.userId.trim()}"
+                    val participantKey = item.teamId.trim().ifBlank { item.userId.trim() }
+                    val rowId = com.example.util.EsportsScoringEngine.buildResultRowId(
+                        tournamentId = resolvedTourId,
+                        matchId = normalizedMatchId,
+                        participantKey = participantKey
+                    )
                     val prevRow = existingById[rowId]
                     val serverStatus = statuses[item.userId.trim()]
                     val wasAlreadyCreditedOnServer = serverStatus.equals("ALREADY_CREDITED", ignoreCase = true) &&
@@ -3601,61 +3732,70 @@ class ArenaXRepository(
                             prevRow.payoutStatus.equals("PAID", ignoreCase = true) ||
                             prevRow.payoutStatus.equals("ALREADY_CREDITED", ignoreCase = true))
 
-                    // If the live server indicates ALREADY_CREDITED, preserve the previously distributed prizeWon
-                    // so previously distributed rewards are never modified accidentally.
-                    val effectivePrizeWon = if (wasAlreadyCreditedOnServer) {
-                        prevRow!!.prizeWon
-                    } else {
-                        item.totalRewardAc.toDouble() / 10.0
+                    val effectivePrizeWon = when {
+                        serverMultiMatch -> 0.0
+                        wasAlreadyCreditedOnServer -> prevRow!!.prizeWon
+                        else -> item.totalRewardAc.toDouble()
                     }
+                    val placePts = com.example.util.EsportsScoringEngine.placementPointsForRank(item.rank)
 
                     TournamentResultEntity(
                         id = rowId,
                         tournamentId = resolvedTourId,
-                        matchId = matchId,
+                        matchId = normalizedMatchId,
                         rank = item.rank,
                         teamOrPlayerName = item.participantName,
                         kills = item.kills,
-                        placementPoints = when (item.rank) { 1 -> 12; 2 -> 9; 3 -> 8; else -> maxOf(0, 10 - item.rank) },
-                        totalPoints = item.kills + (when (item.rank) { 1 -> 12; 2 -> 9; 3 -> 8; else -> maxOf(0, 10 - item.rank) }),
+                        placementPoints = placePts,
+                        totalPoints = placePts + maxOf(0, item.kills),
                         prizeWon = effectivePrizeWon,
                         isBooyah = item.rank == 1,
                         eligibleKills = item.kills,
-                        perKillRate = if (wasAlreadyCreditedOnServer) prevRow!!.perKillRate else item.killRewardAc.toDouble() / 10.0,
-                        calculatedKillReward = if (wasAlreadyCreditedOnServer) prevRow!!.calculatedKillReward else item.killRewardAc.toDouble() / 10.0,
+                        perKillRate = if (serverMultiMatch) 0.0 else if (wasAlreadyCreditedOnServer) prevRow!!.perKillRate else item.killRewardAc.toDouble(),
+                        calculatedKillReward = if (serverMultiMatch) 0.0 else if (wasAlreadyCreditedOnServer) prevRow!!.calculatedKillReward else item.killRewardAc.toDouble(),
                         verificationStatus = "VERIFIED",
-                        payoutStatus = if (effectivePrizeWon > 0.0) "DISTRIBUTED" else "SKIPPED_ZERO"
+                        payoutStatus = if (serverMultiMatch) "CHAMPIONSHIP_PENDING_FINAL" else if (effectivePrizeWon > 0.0) "DISTRIBUTED" else "SKIPPED_ZERO",
+                        participantUserId = item.userId.trim(),
+                        teamId = item.teamId.trim(),
+                        memberIgns = item.memberIgns.joinToString(", "),
+                        matchNumber = matchedMatchNum,
+                        rewardScope = item.rewardScope.ifBlank { "PLAYER" }
                     )
                 }
                 dao.insertResults(entities)
-                dao.updateTournamentStatus(resolvedTourId, "COMPLETED")
-                if (matchId != null && matchId.isNotBlank()) {
-                    dao.updateMatchStatus(matchId, "COMPLETED")
+                if (normalizedMatchId != null) {
+                    dao.updateMatchStatus(normalizedMatchId, "COMPLETED")
                 }
-
-                val finalizeRes = finalizeRankedResultsAfterDistribution(
-                    resolvedTourId = resolvedTourId,
-                    matchId = matchId,
-                    rpcResponseJson = json,
-                    orderedResults = orderedResults
-                )
-                if (finalizeRes.isFailure) {
-                    val finalizeErr = finalizeRes.exceptionOrNull()
-                        ?: Exception("Ranked finalization failed on server. Please retry.")
-                    return Result.failure(finalizeErr)
+                if (!serverMultiMatch) {
+                    dao.updateTournamentStatus(resolvedTourId, "COMPLETED")
+                    val finalizeRes = finalizeRankedResultsAfterDistribution(
+                        resolvedTourId = resolvedTourId,
+                        matchId = matchId,
+                        rpcResponseJson = json,
+                        orderedResults = orderedResults
+                    )
+                    if (finalizeRes.isFailure) {
+                        val finalizeErr = finalizeRes.exceptionOrNull()
+                            ?: Exception("Ranked finalization failed on server. Please retry.")
+                        return Result.failure(finalizeErr)
+                    }
+                } else {
+                    dao.updateTournamentStatus(resolvedTourId, "ONGOING")
                 }
 
                 if (remote.hasActiveSession()) {
                     syncTournaments()
+                    syncChampionships()
                 }
                 val activeUser = dao.getCurrentUserOnce() ?: _sessionUser.value
                 if (activeUser != null) {
                     runCatching { syncUserData(activeUser.id) }
                 }
                 runCatching { syncRankedAndMissionsData() }
+                runCatching { syncTeamRewardLedgers() }
 
                 val serverMessage = json?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                    ?: "Successfully updated results for $adjusted participant(s) with net delta of $totalDeltaAc AC."
+                    ?: "Successfully updated match results."
 
                 return Result.success(
                     RewardDistributionReport(
@@ -3676,6 +3816,71 @@ class ArenaXRepository(
         }
     }
 
+    suspend fun finalizeChampionshipRewards(tournamentId: String): Result<RewardDistributionReport> {
+        val resolvedTourId = resolveTournamentId(tournamentId)
+        val opKey = "finalize_champ_$resolvedTourId"
+        if (!inFlightFinancialOps.add(opKey)) {
+            return Result.failure(Exception("Championship finalization is already in progress."))
+        }
+        try {
+            val tour = dao.getTournamentByIdOnce(resolvedTourId)
+                ?: return Result.failure(Exception("Championship not found."))
+            val matches = dao.getMatchesForTournamentOnce(resolvedTourId)
+                .filter { !it.status.equals("CANCELLED", ignoreCase = true) }
+            val finishedMatches = matches.count {
+                it.status.equals("COMPLETED", ignoreCase = true) || it.status.equals("FINISHED", ignoreCase = true)
+            }
+            if (matches.isNotEmpty() && finishedMatches < matches.size) {
+                return Result.failure(
+                    Exception("Please verify all ${matches.size} matches before finalizing championship rewards ($finishedMatches/${matches.size} verified).")
+                )
+            }
+            val rewardScope = if (com.example.util.EsportsScoringEngine.isTeamBasedMode(tour.mode, tour.format)) {
+                "TEAM"
+            } else {
+                "PLAYER"
+            }
+            val res = remote.finalizeChampionshipRewards(resolvedTourId, rewardScope)
+            if (res.isFailure) {
+                return Result.failure(res.exceptionOrNull() ?: Exception("Failed to finalize championship rewards."))
+            }
+            val json = res.getOrNull()
+            val credited = json?.get("credited_count")?.jsonPrimitive?.intOrNull ?: 0
+            val totalAc = json?.get("total_distributed_ac")?.jsonPrimitive?.intOrNull ?: 0
+            val msg = json?.get("message")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: "Championship finalized! Credited $credited winner(s) ($totalAc AC)."
+
+            dao.updateTournamentStatus(resolvedTourId, "COMPLETED")
+            syncTournaments()
+            syncChampionships()
+            val activeUser = dao.getCurrentUserOnce() ?: _sessionUser.value
+            if (activeUser != null) {
+                runCatching { syncUserData(activeUser.id) }
+            }
+            runCatching { syncTeamRewardLedgers() }
+
+            return Result.success(
+                RewardDistributionReport(
+                    success = true,
+                    creditedCount = credited,
+                    totalDistributedAc = totalAc,
+                    participantStatuses = emptyMap(),
+                    message = msg
+                )
+            )
+        } finally {
+            inFlightFinancialOps.remove(opKey)
+        }
+    }
+
+    suspend fun syncTeamRewardLedgers() {
+        val teams = runCatching { dao.getAllTeamsOnce() }.getOrDefault(emptyList())
+        val teamIds = teams.map { it.id.trim() }.filter { it.isNotBlank() }.distinct()
+        if (teamIds.isEmpty()) return
+        remote.fetchTeamWalletAccounts(teamIds).onSuccess { _teamWalletAccounts.value = it }
+        remote.fetchTeamRewardLedger(teamIds).onSuccess { _teamRewardLedger.value = it }
+    }
+
     suspend fun recordTournamentResults(
         tournamentId: String,
         matchId: String?,
@@ -3688,7 +3893,7 @@ class ArenaXRepository(
                 winnerTeamName = r.teamOrPlayerName,
                 kills = r.kills,
                 rank = r.rank,
-                prizeAmountAc = (r.prizeWon * 10).toInt()
+                prizeAmountAc = kotlin.math.round(r.prizeWon).toInt()
             )
         }
         val remoteRes = remote.recordTournamentResults(dtos)
@@ -3700,6 +3905,34 @@ class ArenaXRepository(
     // ========================================================================
     // CHAT & SUPPORT
     // ========================================================================
+
+    suspend fun checkRevoraAiHealth(): Result<RevoraAiResponseDto> {
+        ensureCurrentUserNotRestricted("use Revora AI").onFailure { return Result.failure(it) }
+        return remote.checkRevoraAiHealth()
+    }
+
+    suspend fun askRevoraAi(
+        question: String,
+        language: String = "auto",
+        history: List<RevoraAiTurnDto> = emptyList()
+    ): Result<RevoraAiResponseDto> {
+        val cleanQuestion = question.trim()
+        if (cleanQuestion.isBlank()) {
+            return Result.failure(Exception("Please enter a question for Revora AI."))
+        }
+        ensureCurrentUserNotRestricted("use Revora AI").onFailure { return Result.failure(it) }
+        val normalizedLang = when (language.trim().lowercase()) {
+            "hi", "hindi" -> "hi"
+            "hinglish", "hi-en" -> "hinglish"
+            "en", "english" -> "en"
+            else -> "auto"
+        }
+        return remote.askRevoraAi(
+            question = cleanQuestion.take(1200),
+            language = normalizedLang,
+            history = history.takeLast(10)
+        )
+    }
 
     suspend fun sendChatMessage(
         channelType: String,
@@ -5810,8 +6043,11 @@ class ArenaXRepository(
         if (res.isSuccess) {
             val list = res.getOrThrow()
             _championships.value = list
-            list.firstOrNull()?.let { firstChamp ->
-                runCatching { loadChampionshipDetails(firstChamp.id) }
+            list.filter {
+                !it.status.equals("DRAFT", ignoreCase = true) &&
+                    !it.status.equals("CANCELLED", ignoreCase = true)
+            }.take(10).forEach { champ ->
+                runCatching { loadChampionshipDetails(champ.id) }
             }
         }
         return res
@@ -7612,7 +7848,7 @@ class ArenaXRepository(
                 if (dto.userId.equals(currentUserId, ignoreCase = true)) {
                     dao.insertWalletAccount(dto.toEntity())
                     if (currentUser != null) {
-                        val updatedUser = currentUser.copy(walletBalance = dto.availableBalance.toDouble() / 10.0)
+                        val updatedUser = currentUser.copy(walletBalance = dto.availableBalance.toDouble())
                         dao.updateUser(updatedUser)
                         _sessionUser.value = updatedUser
                     }

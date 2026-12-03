@@ -108,10 +108,12 @@ import com.example.ui.theme.BooyahGold
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.FireOrange
 import com.example.ui.theme.LocalAppColors
+import com.example.ui.theme.NeonGreen
 import com.example.ui.theme.RevoraIcons
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
+import com.example.ui.theme.VoidBlack
 import com.example.ui.viewmodel.ArenaXViewModel
 import com.example.util.DateTimeUtils
 import com.example.util.RosterCodec
@@ -148,6 +150,7 @@ val APPROVED_V21_MATCH_MODES = listOf(
 fun categorizeTournamentStatusV21(status: String): String {
     return when (status.trim().uppercase()) {
         "CANCELLED", "DELETED", "ABANDONED" -> "CANCELLED"
+        "DRAFT" -> "DRAFT"
         "COMPLETED", "FINISHED" -> "COMPLETED"
         "ONGOING", "LIVE", "IN_PROGRESS", "READY" -> "CURRENT_LIVE"
         else -> "UPCOMING" // REGISTRATION_OPEN, UPCOMING, SCHEDULED, etc.
@@ -510,7 +513,10 @@ fun ControlCenterScreen(
                             viewModel.syncRegistrationsForTournament(tour.id)
                             selectedTournamentIdForDeepMgmt = tour.id
                         },
-                        onOpenResultsModal = onOpenResultsModal
+                        onOpenResultsModal = onOpenResultsModal,
+                        onFinalizeChampionship = { tour ->
+                            viewModel.finalizeChampionshipRewards(tour.id)
+                        }
                     )
                 }
 
@@ -1306,7 +1312,7 @@ private fun TournamentManagementSectionView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Prize: ${(tour.prizePool * 10).toInt()} AC • Entry: ${if (tour.entryFee <= 0.0) "FREE" else "${(tour.entryFee * 10).toInt()} AC"}",
+                                text = "Prize: ${kotlin.math.round(tour.prizePool).toInt()} AC • Entry: ${if (tour.entryFee <= 0.0) "FREE" else "${kotlin.math.round(tour.entryFee).toInt()} AC"}",
                                 color = appColors.primaryAction,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp
@@ -1559,9 +1565,9 @@ private fun IndividualTournamentManagementView(
                                 DetailKeyValueRow("Tournament ID", tournament.id)
                                 DetailKeyValueRow("Game Mode", tournament.mode)
                                 DetailKeyValueRow("Map", tournament.mapName)
-                                DetailKeyValueRow("Prize Pool", "${(tournament.prizePool * 10).toInt()} AC (₹${tournament.prizePool.toInt()})")
-                                DetailKeyValueRow("Entry Fee", if (tournament.entryFee <= 0.0) "FREE" else "${(tournament.entryFee * 10).toInt()} AC")
-                                DetailKeyValueRow("Per-Kill Bounty", "${(tournament.rewardPerKill * 10).toInt()} AC")
+                                DetailKeyValueRow("Prize Pool", "${kotlin.math.round(tournament.prizePool).toInt()} AC (₹${kotlin.math.round(tournament.prizePool).toInt()})")
+                                DetailKeyValueRow("Entry Fee", if (tournament.entryFee <= 0.0) "FREE" else "${kotlin.math.round(tournament.entryFee).toInt()} AC")
+                                DetailKeyValueRow("Per-Kill Bounty", "${kotlin.math.round(tournament.rewardPerKill).toInt()} AC")
                                 DetailKeyValueRow("Slots", "${registrations.size} / ${tournament.maxSlots}")
                                 DetailKeyValueRow("Scheduled Start (IST)", DateTimeUtils.formatDateTimeIST(tournament.matchTimeMillis))
                             }
@@ -1743,7 +1749,7 @@ private fun IndividualTournamentManagementView(
                 5 -> {
                     // 6. Payments & Refunds
                     item {
-                        val totalCollectedAc = registrations.size * (tournament.entryFee * 10).toInt()
+                        val totalCollectedAc = registrations.size * kotlin.math.round(tournament.entryFee).toInt()
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = appColors.surface),
@@ -1824,7 +1830,8 @@ private fun ChampionshipManagementSectionView(
     allResults: List<TournamentResultEntity>,
     onCreateChampionshipClick: () -> Unit,
     onManageTournament: (TournamentEntity) -> Unit,
-    onOpenResultsModal: (TournamentEntity) -> Unit
+    onOpenResultsModal: (TournamentEntity) -> Unit,
+    onFinalizeChampionship: (TournamentEntity) -> Unit = {}
 ) {
     val appColors = LocalAppColors.current
     val activeChampionships = remember(tournaments) {
@@ -1877,12 +1884,31 @@ private fun ChampionshipManagementSectionView(
             }
         } else {
             items(activeChampionships) { tour ->
-                val matches = allMatches.filter { it.tournamentId == tour.id }
+                val matches = allMatches.filter {
+                    it.tournamentId == tour.id && !it.status.equals("CANCELLED", ignoreCase = true)
+                }
                 val tourResults = allResults.filter { it.tournamentId == tour.id }
+                val isMultiMatch = com.example.util.EsportsScoringEngine.isMultiMatchChampionship(tour, matches.size)
+                val verifiedMatchCount = matches.count { m ->
+                    m.status.equals("FINISHED", ignoreCase = true) ||
+                        m.status.equals("COMPLETED", ignoreCase = true) ||
+                        tourResults.any { r ->
+                            r.matchId == m.id &&
+                                (r.verificationStatus == "VERIFIED" ||
+                                    r.payoutStatus == "DISTRIBUTED" ||
+                                    r.payoutStatus == "PAID" ||
+                                    r.payoutStatus == "CHAMPIONSHIP_PENDING_FINAL")
+                        }
+                }
+                val readyToFinalize = isMultiMatch &&
+                    matches.isNotEmpty() &&
+                    verifiedMatchCount >= matches.size &&
+                    !tour.status.equals("COMPLETED", ignoreCase = true)
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = appColors.surface),
-                    border = BorderStroke(1.dp, appColors.border),
+                    border = BorderStroke(1.dp, if (readyToFinalize) ElectricCyan else appColors.border),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -1904,10 +1930,23 @@ private fun ChampionshipManagementSectionView(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Prize Pool: ${(tour.prizePool * 10).toInt()} AC • Registered: ${tour.registeredSlots}/${tour.maxSlots} • Published Standings: ${tourResults.size}",
+                            text = "Prize Pool: ${kotlin.math.round(tour.prizePool).toInt()} AC • Registered: ${tour.registeredSlots}/${tour.maxSlots} • Published Rows: ${tourResults.size}",
                             color = appColors.textSecondary,
                             fontSize = 11.sp
                         )
+                        if (isMultiMatch && matches.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (tour.status.equals("COMPLETED", ignoreCase = true)) {
+                                    "All ${matches.size} matches verified • Final championship rewards credited"
+                                } else {
+                                    "Match Progress: $verifiedMatchCount / ${matches.size} Verified • Rewards credit on finalization"
+                                },
+                                color = if (readyToFinalize || tour.status.equals("COMPLETED", ignoreCase = true)) NeonGreen else ElectricCyan,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.sp
+                            )
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
@@ -1925,6 +1964,19 @@ private fun ChampionshipManagementSectionView(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("STANDINGS & RESULTS", color = appColors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                        }
+                        if (readyToFinalize) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = { onFinalizeChampionship(tour) },
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonGreen),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("btn_cc_finalize_championship_${tour.id}")
+                            ) {
+                                Text("FINALIZE CHAMPIONSHIP & CREDIT REWARDS", color = VoidBlack, fontWeight = FontWeight.Black, fontSize = 11.sp)
                             }
                         }
                     }
@@ -3269,6 +3321,7 @@ private fun StatusPillBadge(status: String, tag: String? = null) {
     val category = categorizeTournamentStatusV21(status)
     val badgeColor = when (category) {
         "CANCELLED" -> StatusError
+        "DRAFT" -> StatusWarning
         "COMPLETED" -> StatusSuccess
         "CURRENT_LIVE" -> ElectricCyan
         else -> Color(0xFF0095F6)

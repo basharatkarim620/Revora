@@ -556,7 +556,7 @@ class RevoraRealtimeSyncTest {
             )
         )
         assertEquals(1250, db.arenaXDao().getWalletAccountOnce(userAId)?.availableBalance)
-        assertEquals(125.0, repository.sessionUser.value?.walletBalance ?: 0.0, 0.01)
+        assertEquals(1250.0, repository.sessionUser.value?.walletBalance ?: 0.0, 0.01)
 
         // 6. Direct team_invitations Realtime INSERT -> UPDATE -> DELETE
         fakeRemote.emitRealtimeEvent(

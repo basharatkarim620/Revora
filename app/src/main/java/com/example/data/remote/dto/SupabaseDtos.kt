@@ -79,7 +79,7 @@ data class UserDto(
             preferredMode = preferredMode ?: "SQUAD",
             teamName = sanitizedTeam,
             role = role ?: "PLAYER",
-            walletBalance = ((walletBalance ?: 0).toDouble() / 10.0), // 10 AC = 1 INR
+            walletBalance = (walletBalance ?: 0).toDouble(), // 1 AC = 1 INR
             booyahCount = booyahCount ?: 0,
             totalMatches = totalMatches ?: 0,
             totalKills = totalKills ?: 0,
@@ -117,8 +117,8 @@ data class TournamentDto(
 ) {
     fun toEntity(): TournamentEntity {
         val matchTime = DateTimeUtils.parseIsoUTC(startTime)
-        val rawPrizePoolInr = prizePoolAc.toDouble() / 10.0
-        val rawPerKillInr = perKillAc.toDouble() / 10.0
+        val rawPrizePoolInr = prizePoolAc.toDouble()
+        val rawPerKillInr = perKillAc.toDouble()
         val parsedRewardConfig = com.example.util.MatchRewardCalculator.parseConfigFromRaw(
             rawNotes = rewardNotes,
             prizePoolInr = rawPrizePoolInr,
@@ -129,23 +129,23 @@ data class TournamentDto(
             rewardCapKillsFallback = 20
         )
         val resolvedFirstPrizeInr = if (parsedRewardConfig.enablePlacementRewards) {
-            (parsedRewardConfig.placementRewards[1] ?: 0).toDouble() / 10.0
+            (parsedRewardConfig.placementRewards[1] ?: 0).toDouble()
         } else {
             0.0
         }
         val resolvedSecondPrizeInr = if (parsedRewardConfig.enablePlacementRewards) {
-            (parsedRewardConfig.placementRewards[2] ?: 0).toDouble() / 10.0
+            (parsedRewardConfig.placementRewards[2] ?: 0).toDouble()
         } else {
             0.0
         }
-        val configuredPlacementPoolInr = parsedRewardConfig.totalPlacementLiabilityAc.toDouble() / 10.0
+        val configuredPlacementPoolInr = parsedRewardConfig.totalPlacementLiabilityAc.toDouble()
         val resolvedPrizePoolInr = when {
             !parsedRewardConfig.enablePlacementRewards -> 0.0
             rawPrizePoolInr > 0.0 -> rawPrizePoolInr
             else -> configuredPlacementPoolInr
         }
         val resolvedPerKillInr = if (parsedRewardConfig.enablePerKillReward && parsedRewardConfig.perKillAc > 0) {
-            parsedRewardConfig.perKillAc.toDouble() / 10.0
+            parsedRewardConfig.perKillAc.toDouble()
         } else {
             0.0
         }
@@ -161,7 +161,7 @@ data class TournamentDto(
             game = "Revora Esports",
             mode = resolvedMode,
             mapName = map,
-            entryFee = (entryFeeAc.toDouble() / 10.0),
+            entryFee = entryFeeAc.toDouble(),
             prizePool = resolvedPrizePoolInr,
             firstPrize = resolvedFirstPrizeInr,
             secondPrize = resolvedSecondPrizeInr,
@@ -331,7 +331,7 @@ data class RegistrationDto(
             userId = userId,
             playerIgn = ign,
             playerUid = gameUid,
-            teamName = teamName.ifEmpty { "Squad $ign" },
+            teamName = teamName.trim(),
             teammateIgnList = contactPhone,
             entryFeePaid = 0.0,
             paymentStatus = paymentStatus,
@@ -484,7 +484,11 @@ data class TournamentResultDto(
     @SerialName("id") val id: String,
     @SerialName("tournament_id") val tournamentId: String,
     @SerialName("match_id") val matchId: String? = null,
+    @SerialName("match_number") val matchNumber: Int = 1,
     @SerialName("user_id") val userId: String? = null,
+    @SerialName("team_id") val teamId: String? = null,
+    @SerialName("member_igns") val memberIgns: String? = null,
+    @SerialName("reward_scope") val rewardScope: String? = null,
     @SerialName("winner_team_name") val winnerTeamName: String = "",
     @SerialName("winner_leader_name") val winnerLeaderName: String = "",
     @SerialName("kills") val kills: Int = 0,
@@ -494,33 +498,42 @@ data class TournamentResultDto(
     @SerialName("created_at") val createdAt: String = ""
 ) {
     fun toEntity(): TournamentResultEntity {
-        val cleanUserId = userId?.trim()?.takeIf { it.isNotEmpty() }
-        val resolvedId = if (cleanUserId != null && !id.startsWith("res_")) {
-            "res_${tournamentId}_$cleanUserId"
+        val cleanUserId = userId?.trim()?.takeIf { it.isNotEmpty() }.orEmpty()
+        val cleanTeamId = teamId?.trim()?.takeIf { it.isNotEmpty() }.orEmpty()
+        val participantKey = cleanTeamId.ifBlank { cleanUserId.ifBlank { id } }
+        val resolvedId = if (!id.startsWith("res_")) {
+            com.example.util.EsportsScoringEngine.buildResultRowId(
+                tournamentId = tournamentId,
+                matchId = matchId,
+                participantKey = participantKey
+            )
         } else {
             id
         }
+        val placePts = com.example.util.EsportsScoringEngine.placementPointsForRank(rank)
+        val totalPts = placePts + maxOf(0, kills)
         return TournamentResultEntity(
             id = resolvedId,
             tournamentId = tournamentId,
             matchId = matchId,
             rank = rank,
-            teamOrPlayerName = winnerTeamName.ifEmpty { winnerLeaderName },
+            teamOrPlayerName = winnerTeamName.ifBlank { winnerLeaderName },
             kills = kills,
-            placementPoints = when (rank) {
-                1 -> 12
-                2 -> 9
-                3 -> 8
-                else -> maxOf(1, 10 - rank)
-            },
-            totalPoints = kills + (when (rank) { 1 -> 12; 2 -> 9; 3 -> 8; else -> maxOf(1, 10 - rank) }),
-            prizeWon = (prizeAmountAc.toDouble() / 10.0),
+            placementPoints = placePts,
+            totalPoints = totalPts,
+            prizeWon = prizeAmountAc.toDouble(),
             isBooyah = rank == 1,
             eligibleKills = kills,
             perKillRate = 0.0,
             calculatedKillReward = 0.0,
             verificationStatus = "VERIFIED",
-            payoutStatus = payoutStatus.ifBlank { "CALCULATED" }
+            payoutStatus = payoutStatus.ifBlank { "CALCULATED" },
+            participantUserId = cleanUserId,
+            teamId = cleanTeamId,
+            memberIgns = memberIgns.orEmpty().trim(),
+            matchNumber = maxOf(1, matchNumber),
+            rewardScope = rewardScope?.trim()?.takeIf { it.isNotEmpty() }
+                ?: if (cleanTeamId.isNotBlank()) "TEAM" else "PLAYER"
         )
     }
 }
@@ -528,10 +541,10 @@ data class TournamentResultDto(
 @Serializable
 data class WalletSettingsDto(
     @SerialName("id") val id: String = "default",
-    @SerialName("conversion_rate") val conversionRate: Int = 10,
+    @SerialName("conversion_rate") val conversionRate: Int = 1,
     @SerialName("min_deposit_inr") val minDepositInr: Int = 10,
     @SerialName("max_deposit_inr") val maxDepositInr: Int = 5000,
-    @SerialName("min_withdrawal_ac") val minWithdrawalAc: Int = 100,
+    @SerialName("min_withdrawal_ac") val minWithdrawalAc: Int = 10,
     @SerialName("max_withdrawal_ac") val maxWithdrawalAc: Int = 10000,
     @SerialName("is_deposit_enabled") val isDepositEnabled: Boolean = true,
     @SerialName("is_withdrawal_enabled") val isWithdrawalEnabled: Boolean = true,
@@ -660,7 +673,7 @@ data class WalletDepositDto(
             userIgn = userIgn,
             amountInrPaise = amountInrPaise,
             coinAmount = coinAmount,
-            conversionRateSnapshot = 10,
+            conversionRateSnapshot = if (amountInrPaise > 0) ((coinAmount * 100L) / amountInrPaise).toInt().coerceAtLeast(1) else 1,
             paymentProvider = "MANUAL_UPI",
             providerOrderId = "",
             idempotencyKey = idempotencyKey ?: id,
@@ -1041,6 +1054,7 @@ data class ChampionshipDto(
     @SerialName("reward_per_kill_ac") val rewardPerKillAc: Int = 0,
     @SerialName("max_teams") val maxTeams: Int = 12,
     @SerialName("stage_count") val stageCount: Int = 3,
+    @SerialName("expected_match_count") val expectedMatchCount: Int = 1,
     @SerialName("registered_teams") val registeredTeams: Int = 0,
     @SerialName("status") val status: String = "REGISTRATION_OPEN",
     @SerialName("rules") val rules: String = "",
@@ -1063,7 +1077,7 @@ data class ChampionshipDto(
         )
 
     val resolvedPrizePoolAc: Int
-        get() = if (prizePoolAc > 0) prizePoolAc else (totalPrizePoolInr * 10.0).toInt()
+        get() = if (prizePoolAc > 0) prizePoolAc else totalPrizePoolInr.toInt()
 }
 
 /**
@@ -1309,4 +1323,58 @@ data class ChatReadReceiptDto(
     @SerialName("last_seen_message_id") val lastSeenMessageId: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: String = "",
     @SerialName("last_seen_epoch_ms") val lastSeenEpochMs: Long = 0L
+)
+
+@Serializable
+data class TeamWalletAccountDto(
+    @SerialName("id") val id: String = "",
+    @SerialName("team_id") val teamId: String = "",
+    @SerialName("team_name") val teamName: String = "",
+    @SerialName("currency_code") val currencyCode: String = "AC",
+    @SerialName("available_balance") val availableBalance: Int = 0,
+    @SerialName("pending_balance") val pendingBalance: Int = 0,
+    @SerialName("updated_at") val updatedAt: String = ""
+)
+
+@Serializable
+data class TeamRewardLedgerDto(
+    @SerialName("id") val id: String = "",
+    @SerialName("team_id") val teamId: String = "",
+    @SerialName("team_name") val teamName: String = "",
+    @SerialName("tournament_id") val tournamentId: String? = null,
+    @SerialName("championship_id") val championshipId: String? = null,
+    @SerialName("reward_scope") val rewardScope: String = "TEAM",
+    @SerialName("amount_ac") val amountAc: Int = 0,
+    @SerialName("description") val description: String = "",
+    @SerialName("idempotency_key") val idempotencyKey: String = "",
+    @SerialName("created_at") val createdAt: String = ""
+)
+
+@Serializable
+data class RevoraAiTurnDto(
+    @SerialName("role") val role: String = "user",
+    @SerialName("content") val content: String = ""
+)
+
+@Serializable
+data class RevoraAiRequestDto(
+    @SerialName("action") val action: String = "chat",
+    @SerialName("question") val question: String = "",
+    @SerialName("language") val language: String = "auto",
+    @SerialName("history") val history: List<RevoraAiTurnDto> = emptyList()
+)
+
+@Serializable
+data class RevoraAiResponseDto(
+    @SerialName("success") val success: Boolean = false,
+    @SerialName("status") val status: String = "",
+    @SerialName("answer") val answer: String = "",
+    @SerialName("language") val language: String = "en",
+    @SerialName("read_only") val readOnly: Boolean = true,
+    @SerialName("provider_configured") val providerConfigured: Boolean = true,
+    @SerialName("mode") val mode: String = "",
+    @SerialName("live_tournaments_count") val liveTournamentsCount: Int = 0,
+    @SerialName("live_championships_count") val liveChampionshipsCount: Int = 0,
+    @SerialName("error_code") val errorCode: String? = null,
+    @SerialName("error") val error: String? = null
 )

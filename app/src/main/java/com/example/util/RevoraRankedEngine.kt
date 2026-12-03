@@ -1365,15 +1365,30 @@ object RevoraRankedEngine {
         championshipTournamentIds: Set<String>,
         championshipIds: Set<String>
     ): Boolean {
+        if (tournament.status.equals("CANCELLED", ignoreCase = true) ||
+            tournament.status.equals("DRAFT", ignoreCase = true)
+        ) {
+            return false
+        }
         if (tournament.id in championshipTournamentIds || tournament.id in championshipIds) {
             return true
         }
         val fmt = tournament.format.trim().uppercase()
         val mode = tournament.mode.trim().uppercase()
-        if (fmt == "MULTI_STAGE" || fmt == "MULTI_STAGE_POINTS" || fmt == "CHAMPIONSHIP") {
+        val notes = tournament.rewardNotes.trim().uppercase()
+        if (fmt == "MULTI_STAGE" ||
+            fmt == "MULTI_STAGE_POINTS" ||
+            fmt == "CHAMPIONSHIP" ||
+            fmt.contains("CHAMPIONSHIP") ||
+            fmt.contains("MULTI-STAGE") ||
+            fmt.contains("MULTI_STAGE")
+        ) {
             return true
         }
-        if (mode == "CHAMPIONSHIP" || mode == "ESPORTS_CHAMPIONSHIP") {
+        if (mode == "CHAMPIONSHIP" || mode == "ESPORTS_CHAMPIONSHIP" || mode.contains("CHAMPIONSHIP")) {
+            return true
+        }
+        if (notes.contains("TYPE: ESPORTS CHAMPIONSHIP")) {
             return true
         }
         return false

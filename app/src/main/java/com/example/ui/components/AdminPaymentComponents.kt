@@ -633,10 +633,10 @@ fun AdminWalletSettingsCard(
 
                 Button(
                     onClick = {
-                        val rate = conversionRateText.toIntOrNull() ?: 10
+                        val rate = conversionRateText.toIntOrNull() ?: 1
                         val minDep = minDepositText.toIntOrNull() ?: 10
                         val maxDep = maxDepositText.toIntOrNull() ?: 5000
-                        val minWth = minWithdrawalText.toIntOrNull() ?: 100
+                        val minWth = minWithdrawalText.toIntOrNull() ?: 10
                         val maxWth = maxWithdrawalText.toIntOrNull() ?: 10000
 
                         val updated = settings.copy(
@@ -2409,7 +2409,7 @@ fun CancelTournamentDialog(
     var reason by remember { mutableStateOf("Match rescheduled / technical issues") }
     var errorMessage by remember { mutableStateOf("") }
     var isSubmitting by remember { mutableStateOf(false) }
-    val entryFeeAc = (tournament.entryFee * 10).toInt()
+    val entryFeeAc = kotlin.math.round(tournament.entryFee).toInt()
 
     Dialog(onDismissRequest = { if (!isSubmitting) onDismiss() }) {
         Surface(

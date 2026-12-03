@@ -94,6 +94,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.VoidBlack
 import com.example.ui.viewmodel.ArenaXViewModel
+import com.example.util.EsportsScoringEngine
 import com.example.util.MatchRewardCalculator
 import com.example.util.ParticipantResultState
 import com.example.util.TournamentRewardConfig
@@ -129,31 +130,98 @@ fun AdvancedMatchResultsDialog(
 
     val registrations by viewModel.getRegistrationsForTournament(tournament.id).collectAsState(initial = emptyList())
     val existingResults by viewModel.getTournamentResults(tournament.id).collectAsState(initial = emptyList())
+    val allTeams by viewModel.allTeams.collectAsState()
+    val allTeamMembers by viewModel.allTeamMembers.collectAsState()
+
+    val isMultiMatchChamp = remember(tournament, tournamentMatches.size) {
+        EsportsScoringEngine.isMultiMatchChampionship(tournament, tournamentMatches.size)
+    }
+    val nonCancelledMatches = remember(tournamentMatches) {
+        tournamentMatches.filter { !it.status.equals("CANCELLED", ignoreCase = true) }
+    }
 
     // 2. Parse authoritative reward configuration from tournament entity
     val rewardConfig = remember(tournament) {
         MatchRewardCalculator.parseConfig(tournament)
     }
 
-    // 3. Check if results are already published & locked
-    val isAlreadyDistributed = remember(existingResults) {
-        existingResults.any { it.payoutStatus == "DISTRIBUTED" || it.payoutStatus == "PAID" || it.verificationStatus == "VERIFIED" } ||
-                tournament.status == "COMPLETED"
+    // 3. Check if results are already published & locked for the currently selected match
+    val activeMatchResults = remember(existingResults, selectedMatch?.id, nonCancelledMatches.size) {
+        val currentMatchId = selectedMatch?.id
+        if (currentMatchId != null) {
+            existingResults.filter {
+                it.matchId == currentMatchId ||
+                    (nonCancelledMatches.size <= 1 && it.matchId.isNullOrBlank())
+            }
+        } else {
+            existingResults
+        }
+    }
+
+    val isAlreadyDistributed = remember(activeMatchResults, tournament.status, isMultiMatchChamp, selectedMatch?.status) {
+        activeMatchResults.any {
+            it.payoutStatus == "DISTRIBUTED" ||
+                it.payoutStatus == "PAID" ||
+                it.payoutStatus == "CHAMPIONSHIP_PENDING_FINAL" ||
+                it.verificationStatus == "VERIFIED"
+        } || (selectedMatch?.status?.equals("FINISHED", ignoreCase = true) == true) ||
+            (!isMultiMatchChamp && tournament.status.equals("COMPLETED", ignoreCase = true))
+    }
+
+    val allMatchesVerified = remember(nonCancelledMatches, existingResults) {
+        if (nonCancelledMatches.isEmpty()) {
+            false
+        } else {
+            nonCancelledMatches.all { m ->
+                m.status.equals("FINISHED", ignoreCase = true) ||
+                    m.status.equals("COMPLETED", ignoreCase = true) ||
+                    existingResults.any { r ->
+                        r.matchId == m.id &&
+                            (r.verificationStatus == "VERIFIED" ||
+                                r.payoutStatus == "DISTRIBUTED" ||
+                                r.payoutStatus == "PAID" ||
+                                r.payoutStatus == "CHAMPIONSHIP_PENDING_FINAL")
+                    }
+            }
+        }
     }
 
     // 4. Participant Result States List (Immutable items so replacements trigger immediate Compose recomposition)
     val participantStates = remember { mutableStateListOf<ParticipantResultState>() }
     var hasUserEditedResults by remember { mutableStateOf(false) }
+    var loadedMatchKey by remember { mutableStateOf<String?>(null) }
 
-    // Synchronize participant states with registrations and existing results (including saved drafts)
-    LaunchedEffect(registrations, existingResults) {
+    // Synchronize participant states with registrations, selected match, and existing results (including saved drafts)
+    LaunchedEffect(registrations, activeMatchResults, selectedMatch?.id, allTeams, allTeamMembers) {
+        val currentMatchKey = selectedMatch?.id ?: "single"
+        val matchChanged = loadedMatchKey != currentMatchKey
+        if (matchChanged) {
+            hasUserEditedResults = false
+            loadedMatchKey = currentMatchKey
+        }
         if (registrations.isNotEmpty()) {
-            if (participantStates.isEmpty() || !hasUserEditedResults) {
+            if (participantStates.isEmpty() || !hasUserEditedResults || matchChanged) {
                 val initialList = registrations.mapIndexed { index, reg ->
-                    val prevResult = existingResults.firstOrNull {
-                        it.id == "res_${tournament.id}_${reg.userId}" ||
-                            it.id.endsWith(reg.userId) ||
-                            it.teamOrPlayerName == reg.playerIgn
+                    val identity = EsportsScoringEngine.resolveCompetitorIdentity(
+                        registration = reg,
+                        mode = tournament.mode,
+                        format = tournament.format,
+                        teams = allTeams,
+                        teamMembers = allTeamMembers
+                    )
+                    val expectedRowId = EsportsScoringEngine.buildResultRowId(
+                        tournamentId = tournament.id,
+                        matchId = selectedMatch?.id,
+                        participantKey = identity.participantKey
+                    )
+                    val legacyRowId = "res_${tournament.id}_${reg.userId}"
+                    val prevResult = activeMatchResults.firstOrNull {
+                        it.id == expectedRowId ||
+                            (identity.teamId.isNotBlank() && it.teamId == identity.teamId) ||
+                            it.participantUserId == reg.userId ||
+                            it.id == legacyRowId ||
+                            it.teamOrPlayerName.equals(identity.displayTitle, ignoreCase = true) ||
+                            it.teamOrPlayerName.equals(reg.playerIgn, ignoreCase = true)
                     }
                     val initialRank = (prevResult?.rank ?: (index + 1)).coerceAtLeast(1)
                     val initialKills = (prevResult?.kills ?: 0).coerceAtLeast(0)
@@ -162,8 +230,11 @@ fun AdvancedMatchResultsDialog(
                     ParticipantResultState(
                         userId = reg.userId,
                         registrationId = reg.id,
-                        participantName = reg.playerIgn.ifBlank { reg.teamName.ifBlank { "Slot #${reg.slotNumber}" } },
-                        teamName = reg.teamName,
+                        participantName = identity.displayTitle,
+                        teamName = if (identity.rewardScope == "TEAM") identity.displayTitle else reg.teamName,
+                        teamId = identity.teamId,
+                        memberIgns = identity.memberIgns,
+                        rewardScope = identity.rewardScope,
                         playerIgn = reg.playerIgn,
                         playerUid = reg.playerUid,
                         slotNumber = reg.slotNumber,
@@ -181,10 +252,11 @@ fun AdvancedMatchResultsDialog(
                 // Preserve user's active edits while syncing payoutStatus (e.g. after Save Draft or Distribute)
                 for (i in participantStates.indices) {
                     val current = participantStates[i]
-                    val matchResult = existingResults.firstOrNull {
-                        it.id == "res_${tournament.id}_${current.userId}" ||
-                            it.id.endsWith(current.userId) ||
-                            it.teamOrPlayerName == current.playerIgn
+                    val matchResult = activeMatchResults.firstOrNull {
+                        (current.teamId.isNotBlank() && it.teamId == current.teamId) ||
+                            it.participantUserId == current.userId ||
+                            it.id == "res_${tournament.id}_${current.userId}" ||
+                            it.teamOrPlayerName.equals(current.participantName, ignoreCase = true)
                     }
                     if (matchResult != null && matchResult.payoutStatus != current.payoutStatus) {
                         participantStates[i] = current.copy(payoutStatus = matchResult.payoutStatus)
@@ -338,7 +410,13 @@ fun AdvancedMatchResultsDialog(
                             val isSelected = selectedMatch?.id == match.id
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { selectedMatch = match },
+                                onClick = {
+                                    if (!isPublishing) {
+                                        selectedMatch = match
+                                        isEditMode = false
+                                        operationResultMessage = null
+                                    }
+                                },
                                 label = { Text("Match #${match.matchNumber} (${match.mapName})", fontSize = 10.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = FireOrange,
@@ -346,6 +424,31 @@ fun AdvancedMatchResultsDialog(
                                     containerColor = CardElevated,
                                     labelColor = TextSecondary
                                 )
+                            )
+                        }
+                    }
+                }
+
+                if (isMultiMatchChamp) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        colors = CardDefaults.cardColors(containerColor = ElectricCyan.copy(alpha = 0.1f)),
+                        border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "MULTI-MATCH CHAMPIONSHIP (${nonCancelledMatches.size} MATCHES) • MATCH #${selectedMatch?.matchNumber ?: 1}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = ElectricCyan
+                            )
+                            Text(
+                                text = "Per-match verification records standings only. Final 1st/2nd/3rd championship prizes credit once after all matches are verified and finalized.",
+                                fontSize = 10.sp,
+                                color = TextPrimary
                             )
                         }
                     }
@@ -438,7 +541,7 @@ fun AdvancedMatchResultsDialog(
                     ) {
                         items(
                             count = participantStates.size,
-                            key = { idx -> participantStates[idx].userId }
+                            key = { idx -> "${selectedMatch?.id ?: "single"}_${participantStates[idx].userId}" }
                         ) { index ->
                             val item = participantStates[index]
                             ParticipantResultCard(
@@ -503,11 +606,22 @@ fun AdvancedMatchResultsDialog(
                                     if (isPublishing) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("DISTRIBUTING REWARDS...", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
+                                        Text(
+                                            if (isMultiMatchChamp) "VERIFYING MATCH..." else "DISTRIBUTING REWARDS...",
+                                            fontWeight = FontWeight.Black,
+                                            color = VoidBlack,
+                                            fontSize = 11.sp
+                                        )
                                     } else {
                                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = VoidBlack, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("PUBLISH & DISTRIBUTE ($totalCalculatedLiabilityAc AC)", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
+                                        Text(
+                                            if (isMultiMatchChamp) "VERIFY MATCH #${selectedMatch?.matchNumber ?: 1} RESULTS"
+                                            else "PUBLISH & DISTRIBUTE ($totalCalculatedLiabilityAc AC)",
+                                            fontWeight = FontWeight.Black,
+                                            color = VoidBlack,
+                                            fontSize = 11.sp
+                                        )
                                     }
                                 }
                             } else if (!isEditMode) {
@@ -609,11 +723,17 @@ fun AdvancedMatchResultsDialog(
                                     if (isPublishing) {
                                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = VoidBlack, strokeWidth = 2.dp)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("DISTRIBUTING...", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
+                                        Text(if (isMultiMatchChamp) "VERIFYING..." else "DISTRIBUTING...", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
                                     } else {
                                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = VoidBlack, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("PUBLISH & DISTRIBUTE ($totalCalculatedLiabilityAc AC)", fontWeight = FontWeight.Black, color = VoidBlack, fontSize = 11.sp)
+                                        Text(
+                                            if (isMultiMatchChamp) "VERIFY MATCH #${selectedMatch?.matchNumber ?: 1}"
+                                            else "PUBLISH & DISTRIBUTE ($totalCalculatedLiabilityAc AC)",
+                                            fontWeight = FontWeight.Black,
+                                            color = VoidBlack,
+                                            fontSize = 11.sp
+                                        )
                                     }
                                 }
                             } else if (!isEditMode) {
@@ -655,6 +775,34 @@ fun AdvancedMatchResultsDialog(
                         }
                     }
                 }
+
+                if (isMultiMatchChamp && allMatchesVerified && !tournament.status.equals("COMPLETED", ignoreCase = true)) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            isPublishing = true
+                            viewModel.finalizeChampionshipRewards(tournament.id) { success, msg ->
+                                isPublishing = false
+                                operationSuccess = success
+                                operationResultMessage = msg
+                            }
+                        },
+                        enabled = !isPublishing,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("btn_finalize_championship_rewards"),
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonGreen),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (isPublishing) "FINALIZING CHAMPIONSHIP..." else "FINALIZE CHAMPIONSHIP & CREDIT REWARDS",
+                            fontWeight = FontWeight.Black,
+                            color = VoidBlack,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
             }
         }
     }
@@ -691,14 +839,18 @@ fun AdvancedMatchResultsDialog(
                         border = BorderStroke(1.dp, OutlineBorder)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text("Total AC to Distribute: $totalCalculatedLiabilityAc AC (₹${totalCalculatedLiabilityAc / 10})", fontWeight = FontWeight.Bold, color = BooyahGold, fontSize = 12.sp)
+                            Text("Total AC to Distribute: $totalCalculatedLiabilityAc AC (₹$totalCalculatedLiabilityAc)", fontWeight = FontWeight.Bold, color = BooyahGold, fontSize = 12.sp)
                             Text("Total Verified Kills: $totalKillsEntered kills", color = TextSecondary, fontSize = 11.sp)
                             Text("Eligible Participants: ${participantStates.size} players", color = TextSecondary, fontSize = 11.sp)
                         }
                     }
 
                     Text(
-                        text = "Wallet balances will be credited immediately through authoritative server ledger transactions. Once published, results are locked to prevent duplicate credits.",
+                        text = if (isMultiMatchChamp) {
+                            "Overall standings update immediately. Championship placement prizes will credit once after all ${nonCancelledMatches.size} matches are verified and finalized."
+                        } else {
+                            "Wallet balances will be credited immediately through authoritative server ledger transactions. Once published, results are locked to prevent duplicate credits."
+                        },
                         fontSize = 10.sp,
                         color = TextTertiary
                     )
@@ -783,7 +935,7 @@ fun AdvancedMatchResultsDialog(
                         border = BorderStroke(1.dp, OutlineBorder)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text("Recalculated Liability: $totalCalculatedLiabilityAc AC (₹${totalCalculatedLiabilityAc / 10})", fontWeight = FontWeight.Bold, color = BooyahGold, fontSize = 12.sp)
+                            Text("Recalculated Liability: $totalCalculatedLiabilityAc AC (₹$totalCalculatedLiabilityAc)", fontWeight = FontWeight.Bold, color = BooyahGold, fontSize = 12.sp)
                             Text("Total Verified Kills: $totalKillsEntered kills", color = TextSecondary, fontSize = 11.sp)
                             Text("Reconciliation Policy: Any delta (positive or negative) from previous payouts will be automatically credited or adjusted via the wallet ledger.", color = TextSecondary, fontSize = 10.sp)
                         }
@@ -925,7 +1077,7 @@ private fun TotalLiabilityCard(
             Column {
                 Text("Total Reward Liability Preview", fontSize = 10.sp, color = TextSecondary)
                 Text(
-                    text = "$totalLiabilityAc AC (₹${totalLiabilityAc / 10})",
+                    text = "$totalLiabilityAc AC (₹$totalLiabilityAc)",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Black,
                     color = BooyahGold
@@ -1026,8 +1178,16 @@ private fun ParticipantResultCard(
                                 )
                             }
                         }
+                        if (item.memberIgns.isNotEmpty()) {
+                            Text(
+                                text = item.memberIgns.joinToString(" • "),
+                                fontSize = 10.sp,
+                                color = ElectricCyan,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         Text(
-                            text = "Slot #${item.slotNumber} • UID: ${item.playerUid.ifBlank { item.userId.take(8) }} ${if (item.teamName.isNotBlank()) "• [${item.teamName}]" else ""}",
+                            text = "Slot #${item.slotNumber} • ${if (item.rewardScope == "TEAM") "Team Ledger" else "UID: ${item.playerUid.ifBlank { item.userId.take(8) }}"}",
                             fontSize = 10.sp,
                             color = TextSecondary
                         )

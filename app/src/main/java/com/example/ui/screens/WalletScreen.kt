@@ -68,6 +68,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -128,6 +129,14 @@ fun WalletScreen(viewModel: ArenaXViewModel) {
     val selectedTx by viewModel.selectedLedgerTx.collectAsState()
     val showDepositDialog by viewModel.showDepositDialog.collectAsState()
     val showWithdrawDialog by viewModel.showWithdrawDialog.collectAsState()
+    val teamWalletAccounts by viewModel.teamWalletAccounts.collectAsState()
+    val teamRewardLedger by viewModel.teamRewardLedger.collectAsState()
+
+    LaunchedEffect(currentUser?.id) {
+        if (!currentUser?.id.isNullOrBlank()) {
+            viewModel.syncTeamRewardLedgers()
+        }
+    }
 
     // Calculated metrics directly from trusted ledger entries
     val totalDepositedAc = remember(walletLedger) {
@@ -166,7 +175,7 @@ fun WalletScreen(viewModel: ArenaXViewModel) {
             // 1. Prominent Minimalist Wallet Card
             WalletHeaderCard(
                 account = walletAccount,
-                conversionRate = walletSettings?.conversionRate ?: 10,
+                conversionRate = walletSettings?.conversionRate?.coerceAtLeast(1) ?: 1,
                 onDepositClick = { viewModel.openDepositDialog() },
                 onWithdrawClick = { viewModel.openWithdrawDialog() }
             )
@@ -181,6 +190,110 @@ fun WalletScreen(viewModel: ArenaXViewModel) {
                 totalKills = totalKillRewardsAc,
                 totalRefunds = totalRefundsAc
             )
+        }
+
+        if (teamWalletAccounts.isNotEmpty() || teamRewardLedger.isNotEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("card_squad_prize_ledger"),
+                    colors = CardDefaults.cardColors(containerColor = appColors.surface),
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.EmojiEvents,
+                                    contentDescription = "Team Prize Ledger",
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "SQUAD PRIZE LEDGER",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Black,
+                                        color = appColors.textPrimary
+                                    )
+                                )
+                            }
+                            Text(
+                                text = "TEAM REWARDS",
+                                color = ElectricCyan,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        teamWalletAccounts.forEach { acc ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(appColors.cardElevated)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = acc.teamName.ifBlank { "Registered Team" },
+                                    color = appColors.textPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = "${acc.availableBalance} AC",
+                                    color = BooyahGold,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+
+                        teamRewardLedger.take(3).forEach { entry ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = entry.teamName.ifBlank { "Team Reward" },
+                                        color = appColors.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = entry.description.ifBlank { "Team Tournament / Championship Payout" },
+                                        color = appColors.textSecondary,
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "+${entry.amountAc} AC",
+                                    color = NeonGreen,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 3. Filterable Transaction Ledger Header & Filter Chips
@@ -315,9 +428,10 @@ private fun WalletHeaderCard(
     onWithdrawClick: () -> Unit
 ) {
     val appColors = com.example.ui.theme.LocalAppColors.current
+    val safeRate = conversionRate.coerceAtLeast(1)
     val availableCoins = account?.availableBalance ?: 0
     val pendingCoins = account?.pendingBalance ?: 0
-    val equivalentInr = availableCoins / conversionRate
+    val equivalentInr = availableCoins.toDouble() / safeRate.toDouble()
 
     Card(
         modifier = Modifier
@@ -413,7 +527,7 @@ private fun WalletHeaderCard(
             }
 
             Text(
-                text = "Equivalent value: ₹$equivalentInr.00 INR (Virtual Currency)",
+                text = "Equivalent value: ₹${"%.2f".format(Locale.getDefault(), equivalentInr)} INR (1 AC = ₹1)",
                 style = MaterialTheme.typography.bodySmall.copy(color = appColors.textSecondary, fontSize = 12.sp)
             )
 
@@ -664,7 +778,7 @@ fun ManualUpiDepositDialog(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val conversionRate = settings.conversionRate
+    val conversionRate = settings.conversionRate.coerceAtLeast(1)
 
     var step by remember { mutableIntStateOf(1) } // 1: Amount, 2: Admin UPI & QR, 3: Submit Details, 4: Confirmation
     var amountText by remember { mutableStateOf("50") }
@@ -1535,11 +1649,11 @@ fun WithdrawCoinsDialog(
     onDismiss: () -> Unit,
     onSubmitWithdrawal: (amountAc: Int, receivingUpiId: String, onResult: (Boolean, String, WalletWithdrawalEntity?) -> Unit) -> Unit
 ) {
-    val conversionRate = settings.conversionRate
+    val conversionRate = settings.conversionRate.coerceAtLeast(1)
     val availableCoins = account?.availableBalance ?: 0
     val pendingCoins = account?.pendingBalance ?: 0
 
-    var amountAcText by remember { mutableStateOf("200") }
+    var amountAcText by remember { mutableStateOf("100") }
     val amountAc = amountAcText.toIntOrNull() ?: 0
     val equivalentInr = amountAc.toDouble() / conversionRate.toDouble()
 
@@ -1695,7 +1809,7 @@ fun WithdrawCoinsDialog(
                                     fontSize = 15.sp
                                 )
                                 Text(
-                                    text = "Equivalent value: ₹${availableCoins / conversionRate}.00 INR",
+                                    text = "Equivalent value: ₹${"%.2f".format(Locale.getDefault(), availableCoins.toDouble() / conversionRate.toDouble())} INR",
                                     color = TextTertiary,
                                     fontSize = 10.sp
                                 )
@@ -1738,12 +1852,12 @@ fun WithdrawCoinsDialog(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Quick Chips: 100, 200, 500, 1000, Max
+                    // Quick Chips: 10, 50, 100, 500, Max
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(100, 200, 500, 1000).forEach { quickCoins ->
+                        listOf(10, 50, 100, 500).forEach { quickCoins ->
                             OutlinedButton(
                                 onClick = {
                                     amountAcText = quickCoins.toString()
@@ -1828,8 +1942,12 @@ fun WithdrawCoinsDialog(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     // Security callout
+                    val minWthInr = settings.minWithdrawalAc.toDouble() / conversionRate.toDouble()
+                    val maxWthInr = settings.maxWithdrawalAc.toDouble() / conversionRate.toDouble()
+                    val minWthLabel = if (minWthInr % 1.0 == 0.0) minWthInr.toInt().toString() else "%.2f".format(Locale.getDefault(), minWthInr)
+                    val maxWthLabel = if (maxWthInr % 1.0 == 0.0) maxWthInr.toInt().toString() else "%.2f".format(Locale.getDefault(), maxWthInr)
                     Text(
-                        text = "• Eligible funds are reserved immediately to prevent double spending.\n• Min: ${settings.minWithdrawalAc} AC (₹${settings.minWithdrawalAc / conversionRate}) • Max: ${settings.maxWithdrawalAc} AC (₹${settings.maxWithdrawalAc / conversionRate})\n• Admin manually transfers payout to your UPI ID within 24 hours.",
+                        text = "• Eligible funds are reserved immediately to prevent double spending.\n• Min: ${settings.minWithdrawalAc} AC (₹$minWthLabel) • Max: ${settings.maxWithdrawalAc} AC (₹$maxWthLabel)\n• Admin manually transfers payout to your UPI ID within 24 hours.",
                         style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary, fontSize = 10.sp)
                     )
 

@@ -1434,7 +1434,8 @@ class ArenaXPhase1RegressionTest {
                 ArenaXDatabase.MIGRATION_9_10,
                 ArenaXDatabase.MIGRATION_7_10,
                 ArenaXDatabase.MIGRATION_8_10,
-                ArenaXDatabase.MIGRATION_10_11
+                ArenaXDatabase.MIGRATION_10_11,
+                ArenaXDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -1531,7 +1532,8 @@ class ArenaXPhase1RegressionTest {
                 ArenaXDatabase.MIGRATION_9_10,
                 ArenaXDatabase.MIGRATION_7_10,
                 ArenaXDatabase.MIGRATION_8_10,
-                ArenaXDatabase.MIGRATION_10_11
+                ArenaXDatabase.MIGRATION_10_11,
+                ArenaXDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -2040,7 +2042,7 @@ class ArenaXPhase1RegressionTest {
                 kills = 9,
                 placementPoints = 12,
                 totalPoints = 21,
-                prizeWon = 34.5,
+                prizeWon = 345.0,
                 isBooyah = true
             ),
             com.example.data.local.TournamentResultEntity(
@@ -2052,7 +2054,7 @@ class ArenaXPhase1RegressionTest {
                 kills = 4,
                 placementPoints = 9,
                 totalPoints = 13,
-                prizeWon = 12.0,
+                prizeWon = 120.0,
                 isBooyah = false
             )
         )
@@ -3262,7 +3264,7 @@ class ArenaXPhase1RegressionTest {
 
         dao.insertTournament(
             buildTournament(id = tourId, name = "Squad Clash Finals", status = "REGISTRATION_OPEN").copy(
-                entryFee = 25.0, // 250 AC
+                entryFee = 250.0, // 250 AC
                 registeredSlots = 3,
                 organizerId = ownerOrganizerId,
                 roomId = "SECRET_ROOM_99",
@@ -3288,7 +3290,7 @@ class ArenaXPhase1RegressionTest {
                 email = "alpha@revora.gg",
                 freeFireIgn = "ALPHA_FF",
                 freeFireUid = "100001",
-                walletBalance = 10.0, // 100 AC
+                walletBalance = 100.0, // 100 AC
                 isLoggedIn = false
             )
         )
@@ -3307,7 +3309,7 @@ class ArenaXPhase1RegressionTest {
                 email = "bravo@revora.gg",
                 freeFireIgn = "BRAVO_FF",
                 freeFireUid = "100002",
-                walletBalance = 5.0, // 50 AC
+                walletBalance = 50.0, // 50 AC
                 isLoggedIn = false
             )
         )
@@ -3340,7 +3342,7 @@ class ArenaXPhase1RegressionTest {
                 playerIgn = "ALPHA_FF",
                 playerUid = "100001",
                 teammateIgnList = "",
-                entryFeePaid = 25.0,
+                entryFeePaid = 250.0,
                 paymentStatus = "COMPLETED",
                 transactionRef = "tx_1",
                 registeredAt = System.currentTimeMillis(),
@@ -3357,7 +3359,7 @@ class ArenaXPhase1RegressionTest {
                 playerIgn = "BRAVO_FF",
                 playerUid = "100002",
                 teammateIgnList = "",
-                entryFeePaid = 25.0,
+                entryFeePaid = 250.0,
                 paymentStatus = "COMPLETED",
                 transactionRef = "tx_2",
                 registeredAt = System.currentTimeMillis(),
@@ -3580,7 +3582,7 @@ class ArenaXPhase1RegressionTest {
         )
         dao.insertTournament(tour)
 
-        // Pre-insert an already-distributed result for userAlreadyCredited (500 AC = 50.0 INR)
+        // Pre-insert an already-distributed result for userAlreadyCredited (500 AC = ₹500)
         dao.insertResults(
             listOf(
                 com.example.data.local.TournamentResultEntity(
@@ -3592,9 +3594,9 @@ class ArenaXPhase1RegressionTest {
                     kills = 5,
                     placementPoints = 12,
                     totalPoints = 17,
-                    perKillRate = 2.0,
-                    calculatedKillReward = 10.0,
-                    prizeWon = 50.0,
+                    perKillRate = 20.0,
+                    calculatedKillReward = 100.0,
+                    prizeWon = 500.0,
                     payoutStatus = "DISTRIBUTED",
                     verificationStatus = "VERIFIED"
                 )
@@ -3617,7 +3619,7 @@ class ArenaXPhase1RegressionTest {
                 totalRewardAc = 450
             ),
             // Even if someone passes a modified totalRewardAc (9990 AC) for an ALREADY_CREDITED participant,
-            // their previously distributed prizeWon (50.0 INR = 500 AC) must NOT be modified accidentally!
+            // their previously distributed prizeWon (500.0 INR = 500 AC) must NOT be modified accidentally!
             com.example.util.ParticipantResultState(
                 userId = userAlreadyCredited,
                 registrationId = "reg_2",
@@ -3644,12 +3646,12 @@ class ArenaXPhase1RegressionTest {
         assertNotNull(savedResult)
         assertEquals(2, savedResult?.rank)
         assertEquals(3, savedResult?.kills)
-        assertEquals(45.0, savedResult?.prizeWon ?: 0.0, 0.001)
+        assertEquals(450.0, savedResult?.prizeWon ?: 0.0, 0.001)
         assertEquals("DISTRIBUTED", savedResult?.payoutStatus)
 
         val protectedResult = resultsInDb.firstOrNull { it.id.contains(userAlreadyCredited) }
         assertNotNull(protectedResult)
-        assertEquals("Previously distributed prizeWon must not be modified accidentally", 50.0, protectedResult?.prizeWon ?: 0.0, 0.001)
+        assertEquals("Previously distributed prizeWon must not be modified accidentally", 500.0, protectedResult?.prizeWon ?: 0.0, 0.001)
         assertEquals("DISTRIBUTED", protectedResult?.payoutStatus)
     }
 
@@ -3793,11 +3795,11 @@ class ArenaXPhase1RegressionTest {
             name = "Reactive Calc Cup",
             status = "ONGOING"
         ).copy(
-            prizePool = 100.0,
-            firstPrize = 50.0, // 500 AC
-            secondPrize = 30.0, // 300 AC
+            prizePool = 1000.0,
+            firstPrize = 500.0, // 500 AC
+            secondPrize = 300.0, // 300 AC
             enablePerKillReward = true,
-            rewardPerKill = 2.0, // 20 AC per kill
+            rewardPerKill = 20.0, // 20 AC per kill
             rewardCapKills = 20
         )
         dao.insertTournament(tour)
@@ -3865,7 +3867,7 @@ class ArenaXPhase1RegressionTest {
         assertEquals("DRAFT", draft.payoutStatus)
         assertEquals(1, draft.rank)
         assertEquals(7, draft.kills)
-        assertEquals(64.0, draft.prizeWon, 0.001)
+        assertEquals(640.0, draft.prizeWon, 0.001)
 
         // First publish distributes rewards once
         val firstPublish = repo.distributeMatchResultsAndRewards(tourId, null, listOf(promotedToFirst))
@@ -3883,7 +3885,7 @@ class ArenaXPhase1RegressionTest {
         repo.saveMatchResultsDraft(tourId, null, listOf(tamperedDraft))
         val afterDraftAttempt = dao.getResultsForTournament(tourId).first().first()
         assertEquals("DISTRIBUTED", afterDraftAttempt.payoutStatus)
-        assertEquals(64.0, afterDraftAttempt.prizeWon, 0.001)
+        assertEquals(640.0, afterDraftAttempt.prizeWon, 0.001)
     }
 
     @Test

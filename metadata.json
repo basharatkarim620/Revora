@@ -1,6 +1,6 @@
 {
   "name": "Revora",
-  "description": "Revora v1.2.5 — Competitive esports tournament hosting platform with real-time squad management, squad profile images, match schedules, custom rooms, and instant AC rewards.",
+  "description": "Revora v1.2.6 — Competitive esports tournament hosting platform with unified scoring engine, real-time squad management, upgraded Global/Personal/Squad chat, and read-only Revora AI esports coach.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
