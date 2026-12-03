@@ -60,7 +60,6 @@ AS $$
             FROM (
                 SELECT
                     c.id,
-                    c.tournament_id,
                     COALESCE(NULLIF(to_jsonb(c)->>'name', ''), to_jsonb(c)->>'title', '') AS title,
                     COALESCE(to_jsonb(c)->>'subtitle', '') AS subtitle,
                     COALESCE(to_jsonb(c)->>'game_mode', 'SQUAD') AS game_mode,
@@ -72,9 +71,9 @@ AS $$
                         ROUND(COALESCE((to_jsonb(c)->>'total_prize_pool_inr')::numeric, 0))::int,
                         0
                     ) AS prize_pool_ac,
-                    COALESCE(c.max_teams, 12) AS max_teams,
-                    COALESCE(c.stage_count, 1) AS stage_count,
-                    COALESCE(c.expected_match_count, 1) AS expected_match_count,
+                    COALESCE(NULLIF(to_jsonb(c)->>'max_teams', '')::int, 12) AS max_teams,
+                    COALESCE(NULLIF(to_jsonb(c)->>'stage_count', '')::int, 1) AS stage_count,
+                    COALESCE(NULLIF(to_jsonb(c)->>'expected_match_count', '')::int, 1) AS expected_match_count,
                     COALESCE((to_jsonb(c)->>'registered_teams')::int, 0) AS registered_teams,
                     c.status,
                     to_jsonb(c)->>'start_time' AS start_time
