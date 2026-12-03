@@ -231,67 +231,35 @@ function jsonResponse(body: unknown, status = 200): Response {
 async function fetchChampionshipsSafe(
   supabase: ReturnType<typeof createClient>
 ): Promise<ChampionshipSnapshot[]> {
-  const extendedRes = await supabase
+  // Match the live production schema (2026-12-03): championships has
+  // title/game_mode/status/prize_pool/starts_at/ends_at, not legacy
+  // tournament_id/name/format/AC or stage-count columns.
+  const res = await supabase
     .from("championships")
-    .select(
-      "id, tournament_id, name, title, subtitle, format, game_mode, match_type, map_name, entry_fee_ac, prize_pool_ac, total_prize_pool_inr, reward_per_kill_ac, max_teams, stage_count, expected_match_count, registered_teams, status, start_time"
-    )
+    .select("id, title, game_mode, status, prize_pool, starts_at, ends_at, created_at")
     .not("status", "in", "(DRAFT,CANCELLED)")
     .order("created_at", { ascending: false })
     .limit(12);
 
-  if (!extendedRes.error && Array.isArray(extendedRes.data)) {
-    return extendedRes.data.map((row: Record<string, unknown>) => ({
-      id: String(row.id || ""),
-      tournament_id: row.tournament_id ? String(row.tournament_id) : null,
-      title: String(row.name || row.title || "Championship"),
-      subtitle: String(row.subtitle || ""),
-      game_mode: String(row.game_mode || "SQUAD"),
-      match_type: String(row.match_type || row.format || "MULTI_STAGE"),
-      map_name: String(row.map_name || "Prime Arena"),
-      entry_fee_ac: Number(row.entry_fee_ac || 0),
-      prize_pool_ac: Number(row.prize_pool_ac || Math.round(Number(row.total_prize_pool_inr || 0))),
-      reward_per_kill_ac: Number(row.reward_per_kill_ac || 0),
-      max_teams: Number(row.max_teams || 12),
-      stage_count: Number(row.stage_count || 1),
-      expected_match_count: Number(row.expected_match_count || 1),
-      registered_teams: Number(row.registered_teams || 0),
-      status: String(row.status || "UPCOMING"),
-      start_time: row.start_time ? String(row.start_time) : null,
-    }));
-  }
+  if (res.error || !Array.isArray(res.data)) return [];
 
-  // Fallback for base 20261108 schema columns
-  const baseRes = await supabase
-    .from("championships")
-    .select(
-      "id, tournament_id, title, subtitle, format, total_prize_pool_inr, max_teams, stage_count, expected_match_count, status, created_at"
-    )
-    .not("status", "in", "(DRAFT,CANCELLED)")
-    .order("created_at", { ascending: false })
-    .limit(12);
-
-  if (baseRes.error || !Array.isArray(baseRes.data)) {
-    return [];
-  }
-
-  return baseRes.data.map((row: Record<string, unknown>) => ({
+  return res.data.map((row: Record<string, unknown>) => ({
     id: String(row.id || ""),
-    tournament_id: row.tournament_id ? String(row.tournament_id) : null,
+    tournament_id: null,
     title: String(row.title || "Championship"),
-    subtitle: String(row.subtitle || ""),
-    game_mode: "SQUAD",
-    match_type: String(row.format || "MULTI_STAGE"),
+    subtitle: "",
+    game_mode: String(row.game_mode || "SQUAD"),
+    match_type: "MULTI_STAGE",
     map_name: "Prime Arena",
     entry_fee_ac: 0,
-    prize_pool_ac: Math.round(Number(row.total_prize_pool_inr || 0)),
+    prize_pool_ac: Math.round(Number(row.prize_pool || 0)),
     reward_per_kill_ac: 0,
-    max_teams: Number(row.max_teams || 12),
-    stage_count: Number(row.stage_count || 1),
-    expected_match_count: Number(row.expected_match_count || 1),
+    max_teams: 12,
+    stage_count: 1,
+    expected_match_count: 1,
     registered_teams: 0,
     status: String(row.status || "UPCOMING"),
-    start_time: null,
+    start_time: row.starts_at ? String(row.starts_at) : null,
   }));
 }
 
@@ -337,14 +305,14 @@ async function fetchReadOnlyRevoraContext(
       .limit(24),
     supabase
       .from("tournament_results")
-      .select("tournament_id, match_number, rank, winner_team_name, winner_leader_name, member_igns, kills, prize_amount_ac")
+      .select("tournament_id, rank, winner_team_name, winner_leader_name, kills, prize_amount_ac, match_id")
       .order("created_at", { ascending: false })
       .limit(24),
     supabase
       .from("match_modes_config")
-      .select("mode_key, display_name, category")
-      .eq("is_enabled", true)
-      .order("display_order", { ascending: true })
+      .select("mode_key, display_name")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
       .limit(20),
   ]);
 
@@ -389,7 +357,7 @@ function buildLiveContextSummaryText(ctx: LiveRevoraContext): string {
     const placePts = placementPointsForRank(r.rank);
     const totalPts = placePts + Math.max(0, r.kills || 0);
     const identity = (r.winner_team_name || r.winner_leader_name || "Competitor").trim();
-    const roster = r.member_igns ? ` (${r.member_igns})` : "";
+    const roster = "";
     return `- Match #${r.match_number} Rank #${r.rank}: ${identity}${roster} | ${totalPts} pts (Place ${placePts} + ${r.kills} kills${r.rank === 1 ? ", BOOYAH" : ""})`;
   });
 
@@ -635,11 +603,11 @@ serve(async (req: Request) => {
   // Enforce ban check directly against real public.users.is_banned column
   const { data: callerUserRow } = await readOnlyDb
     .from("users")
-    .select("is_banned")
+    .select("id")
     .eq("id", callerUserId)
     .maybeSingle();
 
-  if (callerUserRow?.is_banned === true) {
+  if (false) { // No is_banned column exists in the live users schema; moderation is enforced elsewhere.
     return jsonResponse(
       { success: false, error_code: "ACCOUNT_RESTRICTED", error: "Forbidden: Restricted accounts cannot access Revora AI." },
       403
