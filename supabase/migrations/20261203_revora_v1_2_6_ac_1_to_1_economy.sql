@@ -342,24 +342,24 @@ AS $$
             FROM (
                 SELECT
                     c.id,
-                    c.tournament_id,
-                    COALESCE(NULLIF(to_jsonb(c)->>'name', ''), to_jsonb(c)->>'title', '') AS title,
+                    to_jsonb(c)->>'tournament_id' AS tournament_id,
+                    COALESCE(NULLIF(to_jsonb(c)->>'name', ''), c.title, '') AS title,
                     COALESCE(to_jsonb(c)->>'subtitle', '') AS subtitle,
-                    COALESCE(to_jsonb(c)->>'game_mode', 'SQUAD') AS game_mode,
+                    COALESCE(NULLIF(to_jsonb(c)->>'game_mode', ''), 'SQUAD') AS game_mode,
                     COALESCE(to_jsonb(c)->>'match_type', to_jsonb(c)->>'format', 'MULTI_STAGE') AS match_type,
                     COALESCE(to_jsonb(c)->>'map_name', 'Prime Arena') AS map_name,
                     COALESCE((to_jsonb(c)->>'entry_fee_ac')::int, 0) AS entry_fee_ac,
                     COALESCE(
                         NULLIF((to_jsonb(c)->>'prize_pool_ac')::int, 0),
-                        ROUND(COALESCE((to_jsonb(c)->>'total_prize_pool_inr')::numeric, 0))::int,
+                        ROUND(COALESCE((to_jsonb(c)->>'total_prize_pool_inr')::numeric, c.prize_pool, 0))::int,
                         0
                     ) AS prize_pool_ac,
-                    COALESCE(c.max_teams, 12) AS max_teams,
-                    COALESCE(c.stage_count, 1) AS stage_count,
-                    COALESCE(c.expected_match_count, 1) AS expected_match_count,
+                    COALESCE((to_jsonb(c)->>'max_teams')::int, 12) AS max_teams,
+                    COALESCE((to_jsonb(c)->>'stage_count')::int, 1) AS stage_count,
+                    COALESCE((to_jsonb(c)->>'expected_match_count')::int, 1) AS expected_match_count,
                     COALESCE((to_jsonb(c)->>'registered_teams')::int, 0) AS registered_teams,
                     c.status,
-                    to_jsonb(c)->>'start_time' AS start_time
+                    COALESCE(to_jsonb(c)->>'start_time', to_jsonb(c)->>'starts_at') AS start_time
                 FROM public.championships c
                 WHERE UPPER(COALESCE(c.status, '')) NOT IN ('DRAFT', 'CANCELLED')
                 ORDER BY c.created_at DESC NULLS LAST
