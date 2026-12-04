@@ -251,7 +251,15 @@ BEGIN
         END IF;
 
         -- 6. Re-denominate active home_banners display AC metadata
-        IF to_regclass('public.home_banners') IS NOT NULL THEN
+        IF to_regclass('public.home_banners') IS NOT NULL
+           AND (
+               SELECT COUNT(*) = 2
+               FROM information_schema.columns
+               WHERE table_schema = 'public'
+                 AND table_name = 'home_banners'
+                 AND column_name IN ('prize_pool_ac', 'entry_fee_ac')
+           )
+        THEN
             UPDATE public.home_banners
             SET prize_pool_ac = CASE WHEN COALESCE(prize_pool_ac, 0) > 0 THEN GREATEST(1, ROUND(prize_pool_ac::NUMERIC / 10.0)::INT) ELSE 0 END,
                 entry_fee_ac = CASE WHEN COALESCE(entry_fee_ac, 0) > 0 THEN GREATEST(1, ROUND(entry_fee_ac::NUMERIC / 10.0)::INT) ELSE 0 END,
